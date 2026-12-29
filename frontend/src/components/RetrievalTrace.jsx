@@ -51,8 +51,8 @@ export default function RetrievalTrace({ stages = [], processingTime, sourcesCou
               <span className="text-xs uppercase tracking-wider text-[var(--gold-400)] font-bold font-code">
                 RAG Pipeline Execution Trace
               </span>
-              <span className="text-[11px] font-code text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
-                Deterministic
+              <span className="text-xs font-code text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
+                Six stages
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] mt-0.5 font-medium">
@@ -100,7 +100,7 @@ export default function RetrievalTrace({ stages = [], processingTime, sourcesCou
                     <h4 className="text-xs sm:text-sm font-bold text-white">
                       Stage {idx + 1}: {stageName}
                     </h4>
-                    <span className="text-[10px] font-code text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded font-semibold">
+                    <span className="text-xs font-code text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded font-semibold">
                       Complete
                     </span>
                   </div>

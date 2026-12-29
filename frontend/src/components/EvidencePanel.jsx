@@ -27,7 +27,7 @@ export default function EvidencePanel({ sources = [], onSelectSource }) {
               Retrieved Grounding Breakdown
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              {totalPassages} statutory passage{totalPassages !== 1 ? 's' : ''} retrieved across official Gazette documents
+              {totalPassages} statutory passage{totalPassages !== 1 ? 's' : ''} retrieved from the Acts
             </p>
           </div>
         </div>
@@ -65,7 +65,7 @@ export default function EvidencePanel({ sources = [], onSelectSource }) {
                     {formatSourceName(filename)}
                   </span>
                 </div>
-                <span className="font-code text-[11px] text-[var(--gold-300)] font-semibold shrink-0 bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
+                <span className="font-code text-xs text-[var(--gold-300)] font-semibold shrink-0 bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
                   {items.length} {items.length === 1 ? 'passage' : 'passages'}
                 </span>
               </div>

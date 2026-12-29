@@ -26,12 +26,12 @@ export default function CitationBadge({ source, onClick, active = false }) {
       <BookOpen className="h-3.5 w-3.5 text-[var(--gold-400)] shrink-0" />
       <span>{shortName}</span>
       {primarySection && (
-        <span className="font-code text-[11px] text-[var(--gold-300)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
+        <span className="font-code text-xs text-[var(--gold-300)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
           Sec {primarySection}
         </span>
       )}
       {pageRange && (
-        <span className="text-slate-400 font-code text-[11px] font-normal">
+        <span className="text-slate-400 font-code text-xs font-normal">
           • {pageRange}
         </span>
       )}

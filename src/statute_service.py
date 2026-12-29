@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from src.query_understanding import REVERSE_CONCORDANCE_MAP
 from src.section_indexer import section_indexer
 
 PROCESSED_DIR = Path("data/processed")
@@ -340,7 +341,7 @@ class StatuteService:
                     # Extract section heading lines like "103. (1) Whoever commits murder..."
                     # or "Definitions. 2. (1)..."
                     matches = re.finditer(
-                        r"(?:^|\n|\.\s+|(?<!section)(?<=[a-z])\s+(?=\d+\. (?:\(1\) )?Whoever))([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
+                        r"(?:^|\n|\.\s+|(?<=[A-Z]{3})\s+|(?<!section)(?<=[a-z])\s+(?=\d+\. (?:\(1\) )?Whoever))([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
                         text,
                     )
 
@@ -386,6 +387,12 @@ class StatuteService:
                             "excerpt": text[m.start(1):][:600] + ("…" if len(text) - m.start(1) > 600 else ""),
                             "full_chunk_text": text,
                             "historical_mapping": hist_match,
+                            # Everyday names such as "anticipatory bail" that the Act itself never uses.
+                            "search_names": " ".join([
+                                title,
+                                hist_match["new_title"] if hist_match else "",
+                                REVERSE_CONCORDANCE_MAP.get((code[:-5].upper(), sec_num), ("", "", ""))[2],
+                            ]).lower(),
                         })
 
                 # Sort sections numerically
@@ -437,18 +444,31 @@ class StatuteService:
 
         if query:
             q_clean = query.strip().lower()
-            filtered = []
-            for s in all_sections:
-                sec_match = s["section_number"].lower() == q_clean or f"section {s['section_number'].lower()}" == q_clean
-                title_match = q_clean in s["title"].lower()
-                text_match = q_clean in s["full_chunk_text"].lower()
+            # An Act named in the query narrows the search to that Act.
+            act = re.search(r"\b(bnss|bns|bsa)\b(?:\s*,?\s*2023)?", q_clean)
+            if act:
+                all_sections = [s for s in all_sections if s["statute_code"] == f"{act[1]}-2023"]
+                q_clean = re.sub(r"\s+", " ", q_clean.replace(act[0], " ")).strip()
+                q_clean = re.sub(r"\s+of(?: the)?$", "", q_clean)
 
-                if sec_match:
-                    # Give exact section matches highest priority
-                    filtered.insert(0, s)
-                elif title_match or text_match:
-                    filtered.append(s)
-            all_sections = filtered
+            # "103", "Section 103", "2(28)" and "2(1)(d)" all name a section.
+            number = re.fullmatch(r"(?:(?:section|sec\.?|s\.)\s*)?(\d+)\s*(?:\(\w+\)\s*)*", q_clean)
+            exact = [s for s in all_sections if number and s["section_number"] == number[1]]
+            if exact:
+                all_sections = exact
+            else:
+                # Short words must match whole, so "fir" does not find "first".
+                words = [
+                    re.compile(rf"\b{re.escape(w)}" + (r"\b" if len(w) <= 3 else ""))
+                    for w in re.findall(r"\w+", q_clean)
+                ]
+                by_name, by_text = [], []
+                for s in all_sections:
+                    if all(w.search(s["search_names"]) for w in words):
+                        by_name.append(s)
+                    elif all(w.search(s["full_chunk_text"].lower()) for w in words):
+                        by_text.append(s)
+                all_sections = by_name + by_text
 
         total = len(all_sections)
         paginated = all_sections[offset : offset + limit]

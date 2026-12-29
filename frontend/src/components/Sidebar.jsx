@@ -13,6 +13,7 @@ import {
   Search,
   Check
 } from 'lucide-react';
+import Modal from './Modal';
 import { Link } from 'react-router-dom';
 import { formatTimeAgo, truncateText } from '../utils/formatters';
 
@@ -204,18 +205,18 @@ export default function Sidebar({
         {/* Quick Filter Input */}
         {(recentSearches.length > 5 || bookmarks.length > 5) && (
           <div className="relative">
-            <Search className="h-3 w-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-3 w-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={sidebarFilter}
               onChange={(e) => setSidebarFilter(e.target.value)}
               placeholder="Filter history..."
-              className="w-full pl-7 pr-6 py-1 rounded-md bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--gold-400)]/60"
+              className="w-full pl-7 pr-6 py-1 rounded-md bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-[var(--gold-400)]/60"
             />
             {sidebarFilter && (
               <button
                 onClick={() => setSidebarFilter('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -231,14 +232,14 @@ export default function Sidebar({
         {activeTab === 'recent' && (
           <div>
             <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-[10px] font-code uppercase tracking-wider text-[var(--text-muted)] font-semibold flex items-center gap-1">
+              <span className="text-xs font-code uppercase tracking-wider text-[var(--text-muted)] font-semibold flex items-center gap-1">
                 <span>Recent Queries ({recentSearches.length})</span>
               </span>
 
               {recentSearches.length > 0 && (
                 <button
                   onClick={handleClear}
-                  className={`text-[10px] px-2 py-0.5 rounded transition-all cursor-pointer font-code ${
+                  className={`text-xs px-2 py-0.5 rounded transition-all cursor-pointer font-code ${
                     confirmClear 
                       ? 'bg-red-500/20 text-red-300 border border-red-500/50 animate-pulse font-semibold' 
                       : 'text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10'
@@ -272,7 +273,7 @@ export default function Sidebar({
                         <p className="font-medium line-clamp-2 leading-relaxed">
                           {truncateText(item.question, 72)}
                         </p>
-                        <div className="mt-1 flex items-center justify-between font-code text-[10px] text-[var(--text-muted)]">
+                        <div className="mt-1 flex items-center justify-between font-code text-xs text-[var(--text-muted)]">
                           <span>{formatTimeAgo(item.timestamp)}</span>
                           {isActive && (
                             <span className="text-[var(--gold-400)] font-semibold">Active</span>
@@ -285,7 +286,7 @@ export default function Sidebar({
                           type="button"
                           onClick={(e) => handleDeleteHistory(e, item.question)}
                           title="Delete from history"
-                          className="absolute right-1.5 top-2 p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                          className="absolute right-1.5 top-2 p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                           aria-label="Remove search"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -303,7 +304,7 @@ export default function Sidebar({
 
                 {!sidebarFilter && (
                   <div className="space-y-1.5 pt-1">
-                    <span className="text-[10px] font-code uppercase tracking-wider text-[var(--gold-400)] font-bold block mb-1">
+                    <span className="text-xs font-code uppercase tracking-wider text-[var(--gold-400)] font-bold block mb-1">
                       Quick Legal Lookups
                     </span>
                     {POPULAR_LOOKUPS.map((item, i) => (
@@ -315,7 +316,7 @@ export default function Sidebar({
                         }}
                         className="group w-full rounded-lg p-2 text-left transition-all bg-[var(--surface-secondary)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/40 cursor-pointer"
                       >
-                        <div className="flex items-center justify-between text-[10px] font-code text-[var(--gold-400)] font-bold">
+                        <div className="flex items-center justify-between text-xs font-code text-[var(--gold-400)] font-bold">
                           <span>{item.section}</span>
                           <ArrowRight className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                         </div>
@@ -335,11 +336,11 @@ export default function Sidebar({
         {activeTab === 'saved' && (
           <div>
             <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-[10px] font-code uppercase tracking-wider text-[var(--gold-400)] font-semibold flex items-center gap-1">
+              <span className="text-xs font-code uppercase tracking-wider text-[var(--gold-400)] font-semibold flex items-center gap-1">
                 <Bookmark className="h-3 w-3" />
                 <span>Saved Research</span>
               </span>
-              <span className="text-[10px] font-code text-[var(--text-muted)]">
+              <span className="text-xs font-code text-[var(--text-muted)]">
                 {bookmarks.length} saved
               </span>
             </div>
@@ -359,7 +360,7 @@ export default function Sidebar({
                       <p className="font-medium text-slate-200 line-clamp-2 leading-relaxed group-hover:text-white">
                         {truncateText(b.question, 72)}
                       </p>
-                      <p className="mt-1 font-code text-[10px] text-[var(--gold-400)]">
+                      <p className="mt-1 font-code text-xs text-[var(--gold-400)]">
                         {formatTimeAgo(b.timestamp)}
                       </p>
                     </button>
@@ -367,7 +368,7 @@ export default function Sidebar({
                       type="button"
                       onClick={(e) => handleRemoveBookmark(e, b.question)}
                       title="Remove bookmark"
-                      className="absolute right-1.5 top-2 p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      className="absolute right-1.5 top-2 p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                       aria-label="Remove bookmark"
                     >
                       <BookmarkX className="h-3 w-3" />
@@ -377,9 +378,9 @@ export default function Sidebar({
               </ul>
             ) : (
               <div className="p-4 rounded-xl bg-[var(--navy-900)] border border-[var(--surface-border)] text-center text-xs text-[var(--text-muted)] space-y-1.5">
-                <Bookmark className="h-5 w-5 mx-auto text-slate-500" />
+                <Bookmark className="h-5 w-5 mx-auto text-slate-400" />
                 <p className="font-medium text-slate-300">No saved research sessions.</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   Click the "Save" icon on any grounded answer in the Workspace to bookmark it here for later reference.
                 </p>
               </div>
@@ -399,7 +400,7 @@ export default function Sidebar({
             <BookOpen className="h-3.5 w-3.5 text-[var(--gold-400)]" />
             <span className="font-medium">Statutes Directory</span>
           </span>
-          <ArrowRight className="h-3 w-3 text-slate-500" />
+          <ArrowRight className="h-3 w-3 text-slate-400" />
         </Link>
       </div>
     </div>
@@ -417,7 +418,7 @@ export default function Sidebar({
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <Modal onClose={onCloseMobile} className="flex" aria-label="Research history">
           {/* Backdrop */}
           <div 
             className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity animate-fade-in"
@@ -428,7 +429,7 @@ export default function Sidebar({
           <div className="relative w-72 max-w-[85vw] bg-[var(--surface-primary)] border-r border-[var(--surface-border)] h-full shadow-2xl animate-slide-left z-10 flex flex-col">
             {sidebarContent}
           </div>
-        </div>
+        </Modal>
       )}
     </>
   );

@@ -157,19 +157,19 @@ export default function SourceCard({
       <div className="flex flex-wrap items-center gap-2 mb-2.5">
         {/* Retrieval Method Badge */}
         {retrievalMethod === 'exact_statutory_provision' && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <CheckCircle2 className="h-3 w-3" />
             Exact Statutory Provision
           </span>
         )}
         {retrievalMethod === 'statutory_concordance' && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+          <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
             <ArrowRightLeft className="h-3 w-3" />
             Statutory Concordance
           </span>
         )}
         {retrievalMethod === 'hybrid_rrf' && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
+          <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
             <Sparkles className="h-3 w-3" />
             Hybrid Lexical + Semantic
           </span>
@@ -177,12 +177,12 @@ export default function SourceCard({
 
         {/* Grounding Status Badge */}
         {isToc ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+          <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
             <AlertTriangle className="h-3 w-3" />
             Index / Concordance Table
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
             <Check className="h-3 w-3" />
             Operative Provision
           </span>
@@ -193,7 +193,7 @@ export default function SourceCard({
           <button
             type="button"
             onClick={() => setShowLocalTechnical(!showLocalTechnical)}
-            className="ml-auto inline-flex items-center gap-1 text-[11px] font-code text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+            className="ml-auto inline-flex items-center gap-1 text-xs font-code text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="h-3 w-3" />
             <span>{showLocalTechnical ? 'Hide Metrics' : 'Pipeline Metrics'}</span>
@@ -212,25 +212,25 @@ export default function SourceCard({
       {/* Technical Pipeline Metrics (Developer/Researcher Mode) */}
       {shouldShowTechnical && (
         <div className="mb-3 p-3 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs font-code space-y-1.5 animate-fade-in">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--gold-400)] mb-1 flex items-center gap-1.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--gold-400)] mb-1 flex items-center gap-1.5">
             <SlidersHorizontal className="h-3 w-3" />
             Internal Retrieval & Reranker Metrics
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-slate-300">
             <div>
-              <span className="text-slate-500 block text-[10px]">Rerank Score:</span>
+              <span className="text-slate-400 block text-xs">Rerank Score:</span>
               <span className="text-[var(--gold-400)] font-semibold">{rerankScore ?? 'N/A (Window ±1)'}</span>
             </div>
             <div>
-              <span className="text-slate-500 block text-[10px]">RRF Score:</span>
+              <span className="text-slate-400 block text-xs">RRF Score:</span>
               <span className="text-sky-300 font-semibold">{rrfScore ?? 'N/A'}</span>
             </div>
             <div>
-              <span className="text-slate-500 block text-[10px]">Dense Rank:</span>
+              <span className="text-slate-400 block text-xs">Dense Rank:</span>
               <span className="text-purple-300">{source.semantic_rank ? `#${source.semantic_rank}` : 'Expanded'}</span>
             </div>
             <div>
-              <span className="text-slate-500 block text-[10px]">BM25 Rank:</span>
+              <span className="text-slate-400 block text-xs">BM25 Rank:</span>
               <span className="text-emerald-300">{source.bm25_rank ? `#${source.bm25_rank}` : 'Expanded'}</span>
             </div>
           </div>

@@ -26,7 +26,7 @@ const SOURCE_SHORT = {
 };
 
 export function formatSourceName(filename) {
-  if (!filename) return 'Official Statutory Gazette';
+  if (!filename) return 'Statute source';
   return SOURCE_NAMES[filename] || filename;
 }
 

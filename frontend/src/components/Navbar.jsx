@@ -34,7 +34,7 @@ export default function Navbar({ onOpenDisclaimer, onToggleSidebar }) {
               <span className="text-base sm:text-lg font-bold tracking-tight text-white group-hover:text-slate-100 transition-colors">
                 Legal<span className="text-[var(--gold-400)]">RAG</span>
               </span>
-              <span className="hidden sm:inline-block text-[10px] font-code font-medium text-[var(--text-muted)] bg-[var(--navy-900)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
+              <span className="hidden sm:inline-block text-xs font-code font-medium text-[var(--text-muted)] bg-[var(--navy-900)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
                 BNS • BNSS • BSA
               </span>
             </div>

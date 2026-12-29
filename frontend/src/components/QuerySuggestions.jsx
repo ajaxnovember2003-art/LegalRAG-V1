@@ -28,14 +28,14 @@ export default function QuerySuggestions({ onSelect }) {
             className="flex items-start justify-between gap-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-secondary)]/80 px-3.5 py-3 text-left transition-all hover:border-[var(--gold-400)]/60 hover:bg-[var(--surface-elevated)] hover:shadow-md hover:scale-[1.01] active:scale-[0.99] group cursor-pointer"
           >
             <div>
-              <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-code font-bold bg-[var(--navy-900)] text-[var(--gold-400)] border border-[var(--surface-border)] mb-1">
+              <span className="inline-block px-1.5 py-0.5 rounded text-xs font-code font-bold bg-[var(--navy-900)] text-[var(--gold-400)] border border-[var(--surface-border)] mb-1">
                 {act}
               </span>
               <p className="text-xs sm:text-sm font-medium text-slate-200 group-hover:text-white transition-colors leading-snug">
                 {q}
               </p>
             </div>
-            <ArrowUpRight className="h-4 w-4 text-slate-500 group-hover:text-[var(--gold-400)] shrink-0 transition-colors mt-0.5" />
+            <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-[var(--gold-400)] shrink-0 transition-colors mt-0.5" />
           </button>
         ))}
       </div>

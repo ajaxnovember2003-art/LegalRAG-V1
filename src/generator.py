@@ -71,7 +71,7 @@ class AnswerGenerator:
             evidence_blocks.append(
                 f"""--- EVIDENCE ITEM {index} ---
 Source Document: {source_name}
-Gazette Location: {page_text}
+PDF Location: {page_text}
 Chunk Identifier: {result.get('chunk_id', 'N/A')}
 Content:
 {result.get('text', '')}
@@ -85,7 +85,7 @@ Your mission is to provide rigorous, objective, and traceable legal information 
 
 CORE COMPLIANCE RULES:
 1. Ground every statement exclusively on the supplied document evidence.
-2. Under no circumstance fabricate section numbers, Gazette references, punishments, exceptions, or definitions.
+2. Under no circumstance fabricate section numbers, page references, punishments, exceptions, or definitions.
 3. If the supplied evidence is insufficient to address the question completely, state clearly: "INSUFFICIENT EVIDENCE: The indexed statutory excerpts do not contain sufficient evidence to address..."
 4. Distinguish clearly between exact statutory quotations and explanatory legal interpretation.
 5. Distinguish current law (BNS/BNSS/BSA in force from 1 July 2024) from repealed law (IPC/CrPC/IEA).
@@ -116,7 +116,7 @@ Detail any provisos, exceptions, or exemptions specifically mentioned in the evi
 State any legal ambiguities, jurisdictional boundaries, or areas where the supplied excerpts are silent or require additional statutory context.
 
 ### SOURCES & CITATIONS
-List each cited statute, section, Gazette page number, and chunk identifier used in your synthesis.
+List each cited statute, section, PDF page number, and chunk identifier used in your synthesis.
 
 USER QUESTION:
 {question}

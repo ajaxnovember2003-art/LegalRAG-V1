@@ -10,7 +10,7 @@ Built with **React 19**, **Vite 8**, **Tailwind CSS v4**, **React Router v7**, *
 
 - **Genuine Backend Connection**: Direct integration with the LegalRAG FastAPI backend (`/api/query`, `/api/health`).
 - **Verifiable Statutory Provenance**: Displays real retrieved passages from the **Bharatiya Nyaya Sanhita (BNS 2023)**, **Bharatiya Nagarik Suraksha Sanhita (BNSS 2023)**, and **Bharatiya Sakshya Adhiniyam (BSA 2023)** with exact chunk IDs, page numbers, and cross-encoder scores.
-- **Pipeline Architecture & Trace**: Interactive visual trace displaying the 5 deterministic pipeline stages:
+- **Pipeline Architecture & Trace**: Interactive visual trace displaying the 5 pipeline stages:
   1. *Hybrid Retrieval* (Dense Semantic + Lexical BM25)
   2. *RRF Fusion* (Reciprocal Rank Fusion, $k=60$)
   3. *Cross-Encoder Reranking* (`ms-marco-MiniLM-L-6-v2`)

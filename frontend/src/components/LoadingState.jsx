@@ -5,7 +5,7 @@ const PIPELINE_STEPS = [
   { label: 'Hybrid Retrieval', desc: 'Searching vector index & BM25 sparse index...', icon: Database },
   { label: 'RRF Fusion', desc: 'Merging lexical and semantic ranks (k=60)...', icon: Layers },
   { label: 'Cross-Encoder Reranking', desc: 'Computing joint query-passage attention...', icon: Sparkles },
-  { label: 'Statutory Synthesis', desc: 'Formulating legal answer strictly from Gazette passages...', icon: Cpu },
+  { label: 'Statutory Synthesis', desc: 'Writing the answer from the retrieved passages...', icon: Cpu },
 ];
 
 export default function LoadingState({ query }) {
@@ -66,14 +66,14 @@ export default function LoadingState({ query }) {
                     ? 'border-[var(--gold-400)] bg-[var(--gold-500)]/15 text-[var(--gold-300)] shadow-sm'
                     : isCompleted
                     ? 'border-emerald-500/40 bg-[var(--navy-900)] text-emerald-400'
-                    : 'border-[var(--surface-border)] bg-[var(--navy-950)] text-slate-500 opacity-60'
+                    : 'border-[var(--surface-border)] bg-[var(--navy-950)] text-slate-400 opacity-60'
                 }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span className="text-xs font-bold leading-tight">{step.label}</span>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-snug">
+                <p className="text-xs text-slate-400 leading-snug">
                   {step.desc}
                 </p>
               </div>

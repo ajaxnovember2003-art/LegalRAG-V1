@@ -7,7 +7,7 @@ from src.generator import AnswerGenerator
 from src.query_understanding import analyze_legal_query
 from src.section_indexer import section_indexer
 from src.statute_service import statute_service
-from src.verifier import verify_answer
+from src.verifier import extract_citations, verify_answer
 
 QUESTION = "Explain Section 103 of BNS 2023."
 MURDER = section_indexer.get_exact_section_chunks("BNS", "103")
@@ -28,6 +28,34 @@ class StatuteDirectory(unittest.TestCase):
             self.assertTrue(section["excerpt"].startswith(f"{number}. "))
         numbers = [int(s["section_number"]) for s in statute_service.sections_by_statute["bns-2023"]]
         self.assertEqual(numbers, list(range(1, 359)))
+
+
+class DirectorySearch(unittest.TestCase):
+    def search(self, query, **kwargs):
+        return statute_service.search_sections("all", query, **kwargs)
+
+    def found(self, query):
+        return [(s["statute_code"], s["section_number"]) for s in self.search(query)["sections"]]
+
+    def test_section_references_and_everyday_names(self):
+        for query, expected in {
+            "2(28)": [("bns-2023", "2"), ("bnss-2023", "2"), ("bsa-2023", "2")],
+            "Section 103 of the BNS": [("bns-2023", "103")],
+            "BNSS 173": [("bnss-2023", "173")],
+            "anticipatory bail": [("bnss-2023", "482")],
+            "zero FIR": [("bnss-2023", "173")],
+            "999": [],
+        }.items():
+            self.assertEqual(self.found(query), expected, query)
+
+    def test_title_matches_come_before_text_matches(self):
+        self.assertEqual(self.found("murder")[:2], [("bns-2023", "101"), ("bns-2023", "103")])
+
+    def test_pages_cover_every_section_once(self):
+        total = self.search("")["total"]
+        pages = [self.search("", limit=60, offset=o)["sections"] for o in range(0, total, 60)]
+        seen = {(s["statute_code"], s["section_number"]) for page in pages for s in page}
+        self.assertEqual((len(seen), sum(map(len, pages))), (total, total))
 
 
 class LetteredSections(unittest.TestCase):
@@ -66,6 +94,10 @@ class Verification(unittest.TestCase):
             self.status("Section 173 covers information.", FIR, "Explain Section 173 of BNS"),
             "CONFLICTING_EVIDENCE",
         )
+
+    def test_subsections_are_not_read_as_sections(self):
+        text = "Section 103 of BNS (Sub-section 1), sub section 2 and Sub-sections 3 and 4."
+        self.assertEqual(extract_citations(text), [("BNS", "103")])
 
     def test_best_status_never_claims_the_answer_is_verified(self):
         result = verify_answer(QUESTION, "Section 103 of BNS says murder is not an offence.", MURDER)

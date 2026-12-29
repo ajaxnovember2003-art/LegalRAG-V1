@@ -218,7 +218,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto mt-2 pt-2 border-t border-[var(--surface-border)]/40 text-[11px] text-center text-slate-500 font-mono">
+        <div className="max-w-7xl mx-auto mt-2 pt-2 border-t border-[var(--surface-border)]/40 text-xs text-center text-slate-400 font-mono">
           Disclaimer: LegalRAG is an automated legal intelligence tool provided for research and informational purposes only. It does not constitute formal legal counsel or create an attorney-client relationship.
         </div>
       </footer>

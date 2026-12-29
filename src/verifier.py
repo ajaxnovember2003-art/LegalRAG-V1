@@ -83,7 +83,7 @@ _ACT = "|".join(ACT_PATTERNS.values())
 _NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\([0-9A-Z]+\))*"
 CITATION_RE = re.compile(
     rf"(?:\b(?P<before>{_ACT})(?:,?\s*(?:1860|1872|1973|2023))?[\s:(*]+)?"
-    rf"\b(?:Sections\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
+    rf"\b(?<!sub[-‑– ])(?:Sections\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
     rf"|(?:Section|Sec\.)\s+(?P<one>{_NUM}))"
     rf"(?:[\s,*]*(?:(?:of|under|in)\s+)?(?:the\s+)?(?:(?:repealed|old|erstwhile)\s+)?(?P<after>{_ACT})\b)?",
     re.IGNORECASE,

@@ -48,7 +48,7 @@ export default function EmptyState({ children, onSelectExample }) {
       {/* Legal Status Pill */}
       <div className="relative z-10 inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass border border-[var(--gold-500)]/25 text-[var(--gold-400)] text-xs font-medium mb-5 shadow-xs">
         <div className="status-dot status-dot-success" />
-        <span className="font-code text-[11px] tracking-wide">Bharatiya Nyaya Sanhita • BNSS • BSA — Live Corpus</span>
+        <span className="font-code text-xs tracking-wide">Bharatiya Nyaya Sanhita • BNSS • BSA — Live Corpus</span>
       </div>
 
       {/* Hero Headline with Gradient Text */}
@@ -59,7 +59,7 @@ export default function EmptyState({ children, onSelectExample }) {
       </h1>
       
       <p className="relative z-10 text-sm sm:text-base text-[var(--text-secondary)] max-w-xl mx-auto leading-relaxed mb-8 font-normal">
-        Synthesize legal questions with strictly verified section citations, Official Gazette grounding, and historical colonial law transitions.
+        Ask a question about India's new criminal laws. Every answer links to the passages it came from, so you can check it yourself.
       </p>
 
       {/* Primary Search Input */}
@@ -69,7 +69,7 @@ export default function EmptyState({ children, onSelectExample }) {
 
       {/* Curated Legal Inquiries Suggestions */}
       <div className="relative z-10 w-full max-w-3xl mx-auto mb-8">
-        <div className="text-[11px] font-code uppercase tracking-wider text-[var(--text-muted)] mb-3 font-semibold flex items-center justify-center gap-2">
+        <div className="text-xs font-code uppercase tracking-wider text-[var(--text-muted)] mb-3 font-semibold flex items-center justify-center gap-2">
           <Sparkles className="h-3.5 w-3.5 text-[var(--gold-400)]" />
           <span>Suggested Inquiries</span>
         </div>
@@ -81,7 +81,7 @@ export default function EmptyState({ children, onSelectExample }) {
               onClick={() => onSelectExample && onSelectExample(s.q)}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl glass hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/50 text-xs font-medium text-slate-200 hover:text-white transition-all cursor-pointer shadow-xs group"
             >
-              <span className="text-[10px] font-code font-bold text-[var(--gold-400)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
+              <span className="text-xs font-code font-bold text-[var(--gold-400)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
                 {s.act}
               </span>
               <span>{s.label}</span>
@@ -98,10 +98,10 @@ export default function EmptyState({ children, onSelectExample }) {
             <div className="w-8 h-8 rounded-lg bg-[var(--gold-500)]/15 border border-[var(--gold-500)]/25 flex items-center justify-center group-hover:border-[var(--gold-400)]/50 transition-colors">
               <BookOpen className="h-4 w-4 text-[var(--gold-400)]" />
             </div>
-            <span>Official Gazette Grounded</span>
+            <span>Linked to the Law</span>
           </div>
-          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed pl-[42px]">
-            Directly indexed from official Government of India Gazette PDF publications (1 July 2024).
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed pl-[42px]">
+            Answers are written from the text of the BNS, BNSS and BSA, in force from 1 July 2024.
           </p>
         </div>
 
@@ -110,10 +110,10 @@ export default function EmptyState({ children, onSelectExample }) {
             <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center group-hover:border-emerald-400/50 transition-colors">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
             </div>
-            <span>Strict Verification Audit</span>
+            <span>Citation Check</span>
           </div>
-          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed pl-[42px]">
-            Every cited section number is parsed and cross-checked against retrieved statutory passages.
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed pl-[42px]">
+            Checks that each cited section appears in the retrieved passages. It does not prove every statement.
           </p>
         </div>
 
@@ -124,8 +124,8 @@ export default function EmptyState({ children, onSelectExample }) {
             </div>
             <span>Colonial Concordance</span>
           </div>
-          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed pl-[42px]">
-            Provides authoritative mappings between old penal codes (IPC, CrPC, IEA) and new 2023 Sanhitas.
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed pl-[42px]">
+            Maps common sections between old penal codes (IPC, CrPC, IEA) and new 2023 Sanhitas.
           </p>
         </div>
       </div>
@@ -165,14 +165,14 @@ export default function EmptyState({ children, onSelectExample }) {
                 <strong className="text-white">Section 103(1), Bharatiya Nyaya Sanhita, 2023:</strong> Whoever commits murder shall be punished with <span className="text-emerald-300 font-bold">death or imprisonment for life</span>, and shall also be liable to fine.
               </p>
               <p>
-                <strong className="text-white">Section 103(2), Bharatiya Nyaya Sanhita, 2023:</strong> When a group of five or more persons acting in concert commits murder on the ground of race, caste, sex, place of birth, language, or personal belief, each person shall be punished with death or imprisonment for life, and fine.
+                <strong className="text-white">Section 103(2), Bharatiya Nyaya Sanhita, 2023:</strong> When a group of five or more persons acting in concert commits murder on the ground of race, caste or community, sex, place of birth, language, personal belief or any other similar ground each member of such group shall be punished with death or with imprisonment for life, and shall also be liable to fine.
               </p>
             </div>
 
-            <div className="pt-2 border-t border-[var(--surface-border)] flex items-center justify-between text-[11px] font-code text-[var(--text-muted)]">
-              <span>Verified Citation: Section 103 BNS (Official Gazette of India, p. 34)</span>
+            <div className="pt-2 border-t border-[var(--surface-border)] flex items-center justify-between text-xs font-code text-[var(--text-muted)]">
+              <span>Source: Section 103 BNS (PDF pages 125–126)</span>
               <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                <Check className="h-3 w-3" /> Fully Grounded
+                <Check className="h-3 w-3" /> Example answer
               </span>
             </div>
           </div>

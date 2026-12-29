@@ -29,13 +29,13 @@ const PIPELINE_STAGES = [
     title: 'Statutory Passage Preparation',
     shortName: 'Passage Ingestion',
     icon: BookOpen,
-    summary: 'Ingests and segments official Gazette PDF enactments into 500-character windows with 100-character overlap while preserving sections, provisos, and page references.',
+    summary: 'Ingests and segments PDFs of the three Acts into sentence-based passages of about 1,800 characters with up to 300 characters of overlap, keeping page references.',
     specs: [
       { label: 'Corpus Scope', val: 'Bharatiya Nyaya Sanhita, BNSS, and BSA (2023 Enactments)' },
-      { label: 'Chunking Strategy', val: '500-char recursive window with 100-char overlap' },
-      { label: 'Metadata Preservation', val: 'Act name, Section number, Gazette page, and Part/Chapter' }
+      { label: 'Chunking Strategy', val: 'Whole sentences, about 1,800 characters, up to 300 overlap' },
+      { label: 'Metadata Preservation', val: 'Act name, Section number, PDF page, and Part/Chapter' }
     ],
-    techDetails: 'PyMuPDF text extraction with LangChain RecursiveCharacterTextSplitter, generating indexed statutory chunks stored with rich Gazette pagination metadata.'
+    techDetails: 'PyMuPDF text extraction with a custom sentence-based chunker, generating indexed statutory chunks stored with page numbers.'
   },
   {
     id: 1,
@@ -68,14 +68,14 @@ const PIPELINE_STAGES = [
   {
     id: 3,
     number: '4',
-    title: 'Window Expansion & Answer Verification',
+    title: 'Window Expansion & Citation Check',
     shortName: 'Synthesis & Audit',
     icon: Cpu,
-    summary: 'Expands contiguous statutory sections (±1 chunk) to capture adjacent provisos and exceptions, then verifies every sentence against retrieved Gazette evidence.',
+    summary: 'Expands contiguous statutory sections (±1 chunk) to capture adjacent provisos and exceptions, then checks that each cited section appears in the retrieved passages.',
     specs: [
       { label: 'Context Expansion', val: 'Attaches contiguous chunks to prevent missing statutory exceptions' },
-      { label: 'Strict Grounding', val: 'Mandates verbatim quotation and citation of official Gazette sections' },
-      { label: 'Abstention Policy', val: 'Abstains if evidence is insufficient or question falls outside corpus' }
+      { label: 'Strict Grounding', val: 'Instructs the model to quote and cite the retrieved sections' },
+      { label: 'Abstention Policy', val: 'Instructed to abstain if evidence is insufficient or question falls outside corpus' }
     ],
     techDetails: 'Context window expansion (±1 contiguous chunk ID) with Google Gemini Flash legal synthesis prompt, followed by independent regex and metadata citation audit.'
   }
@@ -86,41 +86,41 @@ const DESIGN_DECISIONS = [
     tag: 'Dual Search',
     title: 'Why use keyword and semantic search together?',
     what: 'Runs sparse BM25 lexical indexing in parallel with dense neural embeddings for every legal query.',
-    why: 'Semantic embeddings understand user intent but frequently miss exact section numerals like "Section 103". BM25 guarantees precision on section numbers.',
-    benefit: 'Lawyers find exact sections instantly, while lay users get accurate results using plain-language questions.'
+    why: 'Semantic embeddings understand user intent but frequently miss exact section numerals like "Section 103". BM25 is strong at matching section numbers.',
+    benefit: 'Exact section numbers and plain-language questions can both find the right passage.'
   },
   {
     tag: 'Rank Fusion',
     title: 'Why combine results using Reciprocal Rank Fusion?',
     what: 'Merges candidate rankings using position-based harmonic scoring rather than raw similarity scores.',
     why: 'BM25 produces unbounded scores, while vector cosine similarity ranges from -1 to 1. RRF normalizes heterogeneous scales without distortion.',
-    benefit: 'The most authoritative statutory sections consistently rank at the top regardless of which search stream found them first.'
+    benefit: 'Sections found by both searches rise towards the top.'
   },
   {
     tag: 'Relevance Checking',
     title: 'Why rerank with deep cross-attention?',
     what: 'Feeds the legal query and candidate statutory passage simultaneously into a cross-encoder neural network.',
     why: 'Bi-encoders encode queries and passages separately into single vectors, missing subtle legal nuances and exceptions. Cross-attention reads every word together.',
-    benefit: 'Eliminates irrelevant statutory passages and prioritizes operative penal sections over incidental definitions.'
+    benefit: 'Pushes less relevant passages down and favours operative penal sections over incidental definitions.'
   },
   {
     tag: 'Adjacent Passage Retrieval',
     title: 'Why expand adjacent statutory windows?',
     what: 'Automatically retrieves chunks located immediately before and after the top-ranked statutory section.',
     why: 'In Indian criminal statutes, general rules are often immediately qualified by essential provisos and exceptions in the subsequent paragraph.',
-    benefit: 'Prevents incomplete legal answers that cite an offense while missing statutory defenses or exceptions.'
+    benefit: 'Reduces the risk of citing an offence while missing its defences or exceptions.'
   },
   {
     tag: 'Statutory Verification',
     title: 'Why perform independent citation verification?',
-    what: 'Parses every generated answer claim and verifies that cited sections exist in the retrieved Gazette evidence and official index.',
+    what: 'Finds each section cited in the answer and checks that it appears in the retrieved passages. It also flags figures the passages never mention.',
     why: 'Large Language Models are prone to hallucinating plausible-sounding section numbers or confusing old IPC sections with new BNS sections.',
-    benefit: 'Guarantees that every cited section number, Gazette page, and statutory name is factually accurate.'
+    benefit: 'Catches many wrong citations. It cannot prove that a statement about a real section is true.'
   },
   {
     tag: 'Exception Handling',
     title: 'Why distinguish operative sections from table of contents?',
-    what: 'Filters out Gazette preliminary index and table of contents pages using structural heuristic filters.',
+    what: 'Filters out index and table of contents pages using structural heuristic filters.',
     why: 'Index pages frequently match search keywords because they list all sections, but contain no substantive penal law.',
     benefit: 'Ensures the AI synthesizes actual legal text rather than summarizing an index table.'
   }
@@ -130,10 +130,10 @@ const TECHNICAL_SPECS = [
   {
     category: 'Ingestion & Indexing',
     items: [
-      { key: 'Source Documents', value: 'Official Gazette of India enactments for BNS 2023, BNSS 2023, BSA 2023' },
+      { key: 'Source Documents', value: 'PDFs of BNS 2023, BNSS 2023 and BSA 2023' },
       { key: 'Text Extraction', value: 'PyMuPDF with precise page-boundary and chapter heading tracking' },
-      { key: 'Chunk Size / Overlap', value: '500 characters window / 100 characters sliding overlap' },
-      { key: 'Lexical Engine', value: 'BM25Okapi with customized legal stopwords and section number tokenization' },
+      { key: 'Chunk Size / Overlap', value: 'About 1,800 characters / up to 300 characters, split at sentences' },
+      { key: 'Lexical Engine', value: 'BM25Okapi' },
       { key: 'Dense Vector Engine', value: 'ChromaDB persistent vector store with cosine distance metric' }
     ]
   },
@@ -150,10 +150,10 @@ const TECHNICAL_SPECS = [
   {
     category: 'Synthesis & Guardrails',
     items: [
-      { key: 'Primary LLM', value: 'Google Gemini Flash with temperature=0.1 for high factual fidelity' },
-      { key: 'Fallback Architecture', value: 'Extractive statutory synthesis pipeline ensuring high availability' },
-      { key: 'Citation Format', value: 'Section [N], [Statute Name] (Gazette Page [P])' },
-      { key: 'Abstention Policy', value: 'Explicit refusal on insufficient evidence, non-Indian legal queries, or outdated codes' }
+      { key: 'Primary LLM', value: 'Gemini 3.5 Flash-Lite, with slower Gemini models as backup' },
+      { key: 'Fallback Architecture', value: 'Shows the retrieved passages, clearly marked, when Gemini is unavailable' },
+      { key: 'Citation Format', value: 'Section [N], [Statute Name] (PDF page [P])' },
+      { key: 'Abstention Policy', value: 'Instructed to say when the passages do not answer the question' }
     ]
   }
 ];
@@ -194,17 +194,17 @@ export default function Research() {
       <div className="mb-6 border-b border-[var(--surface-border)] pb-5">
         <div className="flex items-center gap-2 mb-1.5">
           <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/12 border border-[var(--gold-500)]/20">
-            Verified RAG Architecture
+            RAG Architecture
           </span>
           <span className="text-xs text-[var(--text-muted)] font-code">
-            Zero Hallucination Policy
+            Every answer links to its source
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-          How LegalRAG Verifies Answers
+          How LegalRAG Works
         </h1>
         <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 max-w-2xl leading-relaxed">
-          Indian statutory research demands strict accuracy. LegalRAG rejects ungrounded AI memory, routing every inquiry through a deterministic four-stage retrieval, reranking, and citation-verification pipeline.
+          LegalRAG finds relevant passages in the Acts, asks an AI model to answer from them, and then checks the citations. This lowers the risk of made-up law but does not remove it, so check the linked source.
         </p>
       </div>
 
@@ -216,10 +216,10 @@ export default function Research() {
           </div>
           <div>
             <h2 className="text-sm font-bold text-white mb-1">
-              Authoritative Grounding Against Official Gazette Enactments
+              Answers Based on the Text of the Acts
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
-              Generic chatbots confuse repealed British colonial laws (IPC 1860, CrPC 1973) with the new 2023 criminal codes. LegalRAG directly retrieves enacted Gazette provisions, fuses lexical and semantic rankings, and verifies that every legal claim is backed by official statutory text.
+              General chatbots can confuse repealed British colonial laws (IPC 1860, CrPC 1973) with the new 2023 criminal codes. LegalRAG retrieves passages from the new Acts, combines keyword and semantic rankings, and checks that cited sections appear in those passages.
             </p>
           </div>
         </div>
@@ -318,7 +318,7 @@ export default function Research() {
                           </div>
 
                           <div>
-                            <span className="text-[10px] font-code text-[var(--gold-400)] font-bold block uppercase tracking-wider">
+                            <span className="text-xs font-code text-[var(--gold-400)] font-bold block uppercase tracking-wider">
                               Stage {layer.number}
                             </span>
                             <h3 className="text-xs sm:text-sm font-bold text-white">
@@ -328,10 +328,10 @@ export default function Research() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-code text-slate-400 hidden sm:inline-block bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
+                          <span className="text-xs font-code text-slate-400 hidden sm:inline-block bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
                             {layer.shortName}
                           </span>
-                          <span className={`text-xs font-semibold ${isSelected ? 'text-[var(--gold-400)]' : 'text-slate-500'}`}>
+                          <span className={`text-xs font-semibold ${isSelected ? 'text-[var(--gold-400)]' : 'text-slate-400'}`}>
                             {isSelected ? 'Active' : 'Inspect'}
                           </span>
                         </div>
@@ -339,7 +339,7 @@ export default function Research() {
 
                       {/* Connector Bar */}
                       {index < PIPELINE_STAGES.length - 1 && (
-                        <div className="h-2.5 flex items-center justify-center my-0.5 text-slate-600">
+                        <div className="h-2.5 flex items-center justify-center my-0.5 text-slate-400">
                           <div className="w-0.5 h-2.5 bg-[var(--surface-border)]" />
                         </div>
                       )}
@@ -379,7 +379,7 @@ export default function Research() {
                               <Icon className="h-4 w-4" />
                             </div>
                             <div>
-                              <span className="text-[10px] font-code text-[var(--gold-400)] font-bold block">
+                              <span className="text-xs font-code text-[var(--gold-400)] font-bold block">
                                 Stage {layer.number}
                               </span>
                               <h3 className="text-xs sm:text-sm font-bold text-white">
@@ -422,7 +422,7 @@ export default function Research() {
             <div className="space-y-2">
               {selectedLayer.specs.map((item, idx) => (
                 <div key={idx} className="p-2.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs">
-                  <strong className="text-[var(--gold-300)] block font-semibold mb-0.5 font-code text-[11px]">
+                  <strong className="text-[var(--gold-300)] block font-semibold mb-0.5 font-code text-xs">
                     {item.label}
                   </strong>
                   <span className="text-slate-300 block leading-snug">
@@ -444,7 +444,7 @@ export default function Research() {
               </button>
 
               {showTechDetails && (
-                <div className="mt-2 p-3 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-[11px] font-code text-slate-300 leading-relaxed animate-fade-in">
+                <div className="mt-2 p-3 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs font-code text-slate-300 leading-relaxed animate-fade-in">
                   {selectedLayer.techDetails}
                 </div>
               )}
@@ -465,7 +465,7 @@ export default function Research() {
             Six Critical RAG Design Decisions
           </h2>
           <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1 max-w-2xl">
-            Each architectural choice is engineered specifically to eliminate legal hallucinations and uphold statutory integrity.
+            Each architectural choice is meant to reduce made-up citations and make answers easier to check.
           </p>
         </div>
 
@@ -476,7 +476,7 @@ export default function Research() {
               className="p-5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/30 transition-all flex flex-col justify-between shadow-xs"
             >
               <div className="space-y-2.5">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-code font-semibold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-code font-semibold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
                   {item.tag}
                 </span>
                 
@@ -486,14 +486,14 @@ export default function Research() {
 
                 <div className="text-xs space-y-1.5 pt-1">
                   <div>
-                    <span className="font-semibold text-slate-400 block text-[10px] uppercase tracking-wider font-code">
+                    <span className="font-semibold text-slate-400 block text-xs uppercase tracking-wider font-code">
                       What it does:
                     </span>
                     <p className="text-slate-300 leading-relaxed">{item.what}</p>
                   </div>
 
                   <div>
-                    <span className="font-semibold text-slate-400 block text-[10px] uppercase tracking-wider font-code">
+                    <span className="font-semibold text-slate-400 block text-xs uppercase tracking-wider font-code">
                       Why it is used:
                     </span>
                     <p className="text-slate-300 leading-relaxed">{item.why}</p>
@@ -502,7 +502,7 @@ export default function Research() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-[var(--surface-border)]/60 text-xs">
-                <span className="text-[10px] font-code text-[var(--gold-400)] font-semibold block mb-0.5 uppercase tracking-wider">
+                <span className="text-xs font-code text-[var(--gold-400)] font-semibold block mb-0.5 uppercase tracking-wider">
                   User-facing benefit:
                 </span>
                 <p className="text-slate-200 font-medium leading-snug">
@@ -546,7 +546,7 @@ export default function Research() {
                   <div className="space-y-2 text-xs">
                     {group.items.map((spec, sIdx) => (
                       <div key={sIdx} className="p-2.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)]">
-                        <span className="text-[10px] font-code text-slate-400 uppercase tracking-wider block font-semibold">
+                        <span className="text-xs font-code text-slate-400 uppercase tracking-wider block font-semibold">
                           {spec.key}
                         </span>
                         <span className="text-slate-200 block mt-0.5 leading-snug">
@@ -569,7 +569,7 @@ export default function Research() {
             Ready to test statutory research?
           </h3>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Submit a query in the Workspace and inspect the claim-by-claim verification report.
+            Submit a query in the Workspace and inspect the citation check.
           </p>
         </div>
 
