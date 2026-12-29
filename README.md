@@ -317,13 +317,15 @@ legal-rag-system/
 │   ├── context_builder.py
 │   ├── generator.py
 │   ├── pipeline.py
+│   ├── report_store.py
 │   ├── retrieve.py
 │   ├── search.py
 │   ├── evaluate_retrieval.py
 │   └── evaluate_reranking.py
 │
 ├── data/
-│   └── processed/
+│   ├── processed/
+│   └── reports/          # created when the first report is saved
 │
 ├── chroma_db/
 │
@@ -590,6 +592,41 @@ npm run dev
 
 Open `http://localhost:5173` in your browser.
 
+
+### 3. Reported Issues
+
+**Report Issue** under an answer sends the problem to `POST /api/reports`. The backend saves it to a SQLite database at `data/reports/reports.db`, which is created with the first report. Set `LEGALRAG_REPORTS_DB` to use a different file.
+
+Each row of the `reports` table holds:
+
+| Column | Contents |
+| --- | --- |
+| `id` | Report number |
+| `created_at` | Time saved (UTC, ISO 8601) |
+| `question` | The question asked |
+| `answer` | The full answer shown |
+| `citations` | The answer's citations and their verification status, as JSON |
+| `note` | What the user wrote |
+
+To read the reports (Python 3.12+):
+
+```bash
+python -m sqlite3 data/reports/reports.db "SELECT id, created_at, question, note FROM reports ORDER BY id DESC"
+```
+
+The folder is ignored by Git because reports contain user-written text, so back it up yourself. The API has no endpoint for reading reports, since it has no login.
+
+### 4. Run the Tests
+
+```bash
+# Backend, from the project root
+python -m unittest discover -s tests -t .
+
+# Frontend
+cd frontend && npm test
+```
+
+---
 
 # ⚖️ Disclaimer
 

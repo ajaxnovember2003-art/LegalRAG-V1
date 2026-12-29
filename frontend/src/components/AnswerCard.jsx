@@ -26,12 +26,15 @@ import {
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { formatSourceName, formatPageRange } from '../utils/formatters';
+import { submitReport } from '../services/api';
 
 export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
   const [copiedType, setCopiedType] = useState(null); // 'text' | 'markdown' | 'citation'
   const [userRating, setUserRating] = useState(null); // 'up' | 'down'
   const [reportState, setReportState] = useState(false);
   const [reportFeedback, setReportFeedback] = useState('');
+  const [reportStatus, setReportStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [reportError, setReportError] = useState('');
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [showVerificationDetails, setShowVerificationDetails] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
@@ -117,11 +120,37 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
     }
   };
 
-  // Submit evaluation report
-  const handleReportSubmit = (e) => {
+  // Open or close the report form, clearing the outcome of an earlier attempt
+  const handleToggleReport = () => {
+    setReportState(!reportState);
+    if (reportStatus !== 'saving') setReportStatus('idle');
+  };
+
+  // Save the report; success is shown only once the backend has stored it
+  const handleReportSubmit = async (e) => {
     e.preventDefault();
-    setReportState(false);
-    showToast('Citation audit logged for benchmark review');
+    const note = reportFeedback.trim();
+    if (!note || reportStatus === 'saving') return;
+
+    setReportStatus('saving');
+    try {
+      await submitReport({
+        question,
+        answer,
+        citations: verification?.citations ?? [],
+        note,
+      });
+      setReportFeedback('');
+      setReportState(false);
+      setReportStatus('saved');
+    } catch (err) {
+      setReportError(
+        err?.response
+          ? 'Your report was not saved. Please try again.'
+          : 'Could not confirm that your report was saved. Check that the backend is running, then try again.'
+      );
+      setReportStatus('error');
+    }
   };
 
   // Parse structured markdown sections into clean visually distinct panels
@@ -572,7 +601,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
               <ThumbsDown className="h-3.5 w-3.5" />
             </button>
             <button
-              onClick={() => setReportState(!reportState)}
+              onClick={handleToggleReport}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--navy-900)] text-slate-400 border border-[var(--surface-border)] hover:text-amber-400 text-xs cursor-pointer ml-1"
               title="Report citation discrepancy"
             >
@@ -605,6 +634,8 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
             <input
               type="text"
               required
+              maxLength={2000}
+              aria-label="Describe the problem"
               value={reportFeedback}
               onChange={(e) => setReportFeedback(e.target.value)}
               placeholder="e.g. Proviso wording differs from Gazette chunk..."
@@ -612,12 +643,21 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
             />
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-amber-500 text-[var(--navy-950)] font-bold cursor-pointer hover:bg-amber-400 transition-colors"
+              disabled={reportStatus === 'saving'}
+              className="px-4 py-2 rounded-lg bg-amber-500 text-[var(--navy-950)] font-bold cursor-pointer hover:bg-amber-400 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Submit Report
+              {reportStatus === 'saving' ? 'Saving…' : 'Submit Report'}
             </button>
           </div>
+          {reportStatus === 'error' && (
+            <p role="alert" className="text-red-300">{reportError}</p>
+          )}
         </form>
+      )}
+      {reportStatus === 'saved' && (
+        <p role="status" className="mt-3 text-xs text-emerald-300">
+          Report saved. Thank you.
+        </p>
       )}
     </article>
   );
