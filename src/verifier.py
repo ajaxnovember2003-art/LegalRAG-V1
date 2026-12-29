@@ -9,6 +9,8 @@ and claim grounding.
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from src.query_understanding import analyze_legal_query, QueryAnalysis
+from src.quote_check import find_quote
+from src.statute_service import clean_passage, join_passages, statute_service
 
 
 STATUTE_CANONICAL = {
@@ -80,12 +82,13 @@ ACT_PATTERNS = {
 REPEALED_ACTS = {"IPC", "CRPC", "IEA"}
 
 _ACT = "|".join(ACT_PATTERNS.values())
-_NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\([0-9A-Z]+\))*"
+# Clause labels such as (1), (a) or (iv), but not an Act's name in brackets.
+_NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\((?:\d{1,3}|[A-Z]{1,2}|[IVX]+)\))*"
 CITATION_RE = re.compile(
     rf"(?:\b(?P<before>{_ACT})(?:,?\s*(?:1860|1872|1973|2023))?[\s:(*]+)?"
     rf"\b(?<!sub[-‑– ])(?:Sections\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
     rf"|(?:Section|Sec\.)\s+(?P<one>{_NUM}))"
-    rf"(?:[\s,*]*(?:(?:of|under|in)\s+)?(?:the\s+)?(?:(?:repealed|old|erstwhile)\s+)?(?P<after>{_ACT})\b)?",
+    rf"(?:[\s,*(]*(?:(?:of|under|in)\s+)?(?:the\s+)?(?:(?:repealed|old|erstwhile)\s+)?(?P<after>{_ACT})\b)?",
     re.IGNORECASE,
 )
 
@@ -101,14 +104,39 @@ def _chunk_act(chunk: Dict[str, Any]) -> str:
     return get_statute_info(chunk.get("source", ""))["code"].split("-")[0].upper()
 
 
+# "Section 65 and sub-section (2) of Section 70 of the BNS": the Act belongs to both.
+_SAME_PHRASE = re.compile(
+    r"[\s,*]*(?:and|or|&|read with)[\s*]*(?:(?:sub-?section|clause)s?\s*(?:\(\w+\)[\s,]*(?:and|or)?\s*)+of[\s*]+)?",
+    re.IGNORECASE,
+)
+
+
+def _citation_spans(text: str) -> List[Tuple[int, int, Optional[str], str]]:
+    """Every section reference in order, as (start, end, act, section)."""
+    text = text or ""
+    spans = []
+    following = None
+    for m in reversed(list(CITATION_RE.finditer(text))):
+        act = _act_code(m.group("after") or m.group("before"))
+        if not act and following and _SAME_PHRASE.fullmatch(text, m.end(), following[0]):
+            act = following[1]
+        following = (m.start(), act if act not in REPEALED_ACTS else None)
+        if m.group("one"):
+            word = re.search(r"Sec\w*\.?\s+$", text[m.start():m.start("one")], re.IGNORECASE)
+            number = re.match(r"\d+[A-Z]?", m.group("one"), re.IGNORECASE)[0]
+            found = [(m.start() + word.start(), m.end("one"), act, number.upper())]
+        else:
+            found = [
+                (m.start("many") + n.start(), m.start("many") + n.end(), act, n[1].upper())
+                for n in re.finditer(r"(\d+[A-Z]?)(?:\s*\([^)]*\))*", m.group("many"), re.IGNORECASE)
+            ]
+        spans = found + spans
+    return spans
+
+
 def _all_citations(text: str) -> set:
     """Every (act, section) reference in the text; act is None when it is not named."""
-    found = set()
-    for m in CITATION_RE.finditer(text or ""):
-        act = _act_code(m.group("after") or m.group("before"))
-        numbers = re.sub(r"\([^)]*\)", "", m.group("many") or m.group("one"))
-        for num in re.findall(r"\d+[A-Z]?", numbers, re.IGNORECASE):
-            found.add((act, num.upper()))
+    found = {(act, num) for _, _, act, num in _citation_spans(text)}
     for num in re.findall(r"(?:^|\n)\s*([0-9]{1,3})\.\s*\(", text or ""):
         found.add((None, num))
     return found
@@ -168,6 +196,145 @@ def find_section_in_chunks(
     return None
 
 
+EXAMPLES_RE = re.compile(r"(?ims)^#+\s*ILLUSTRATIVE EXAMPLES.*?(?=^#{1,3}\s|\Z)")
+QUOTE_RE = re.compile(r'"([^"]+)"|“([^”]+)”')
+BLOCKQUOTE_RE = re.compile(r"(?m)(?:^[ \t]*>.*(?:\n|\Z))+")
+MIN_QUOTE_WORDS = 4  # shorter quotes are usually defined terms
+
+
+def _quote_spans(answer: str) -> List[Tuple[int, int]]:
+    """Quotations worth checking. Paragraph by paragraph, so a stray mark cannot spoil the rest."""
+    examples = [m.span() for m in EXAMPLES_RE.finditer(answer)]
+    spans = []
+    for paragraph in re.finditer(r"(?s)\S.*?(?=\n[ \t]*\n|\Z)", answer):
+        found = [m.span() for m in QUOTE_RE.finditer(answer, *paragraph.span())]
+        for block in BLOCKQUOTE_RE.finditer(paragraph[0]):
+            start, end = (paragraph.start() + i for i in block.span())
+            if not any(start <= s < end for s, _ in found):
+                spans.append((start, start + len(block[0].rstrip())))
+        spans += found
+    return sorted(
+        (start, end) for start, end in spans
+        if len(re.findall(r"\w+", answer[start:end])) >= MIN_QUOTE_WORDS
+        and not any(s <= start < e for s, e in examples)
+    )
+
+
+def _link_proofs(answer: str, context_chunks: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
+    """Insert a "#proof-N" link at every citation and quotation, where N indexes the returned list."""
+    retrieved: Dict[str, Dict[int, Dict[str, Any]]] = {}
+    for chunk in context_chunks:
+        if not chunk.get("is_toc"):
+            retrieved.setdefault(get_statute_info(chunk.get("source", ""))["code"], {})[chunk["chunk_id"]] = chunk
+
+    passages: Dict[str, List[str]] = {}
+    for code, chunks in retrieved.items():
+        runs = []
+        for chunk_id in sorted(chunks):
+            text = chunks[chunk_id].get("text", "")
+            if chunk_id - 1 in chunks:
+                runs[-1] = join_passages(runs[-1], text)
+            else:
+                runs.append(text)
+        passages[code] = [clean_passage(run) for run in runs]
+
+    def own_text_retrieved(code: str, number: str) -> bool:
+        section = statute_service.get_section_detail(code, number)
+        chunks = retrieved.get(code, {})
+        return bool(section and section["chunk_id"] in chunks) or any(
+            number in c.get("operative_sections", []) for c in chunks.values()
+        )
+
+    quotes = _quote_spans(answer)
+    spans = _citation_spans(answer)
+    cited = []  # (start, end, statute code, section) for the answer's own citations
+    for start, end, act, number in spans:
+        acts = {act} if act else {a for _, _, a, n in spans if n == number and a}
+        line_start = answer.rfind("\n", 0, start) + 1
+        if (
+            len(acts) != 1
+            or acts & REPEALED_ACTS
+            or answer[line_start:start].lstrip().startswith("#")
+            or any(s <= start < e for s, e in quotes)
+        ):
+            continue
+        cited.append((start, end, f"{acts.pop().lower()}-2023", number))
+
+    def proof(kind, status, label, code=None, number=None, ranges=()):
+        return {
+            "kind": kind, "status": status, "label": label, "statute_code": code,
+            "statute_short": code and code.replace("-", " ").upper(), "section_num": number, "ranges": list(ranges),
+        }
+
+    def check_section(code: str, number: str) -> Dict[str, Any]:
+        if own_text_retrieved(code, number):
+            return proof("section", "found", "Section found in sources", code, number)
+        if find_section_in_chunks(number, context_chunks, code.split("-")[0].upper()):
+            label = "Named in the retrieved passages, but its own text was not retrieved"
+            return proof("section", "mentioned", label, code, number)
+        return proof("section", "not_retrieved", "not in retrieved sources", code, number)
+
+    def cited_near(start: int) -> List[Tuple[str, str]]:
+        """Sections cited in the quote's paragraph, or else in the nearest earlier one."""
+        breaks = [0, *(m.end() for m in re.finditer(r"\n[ \t]*\n", answer)), len(answer) + 1]
+        paragraph = max(i for i, b in enumerate(breaks) if b <= start)
+        for i in range(paragraph, -1, -1):
+            near = [(c, n) for s, _, c, n in cited if breaks[i] <= s < breaks[i + 1]]
+            if near:
+                return near
+        return []
+
+    def check_quote(start: int, end: int) -> Dict[str, Any]:
+        quote = answer[start:end]
+        matches = {
+            code: {found[0] for found in (find_quote(quote, text) for text in texts) if found}
+            for code, texts in passages.items()
+        }
+        kind = "exact" if any("exact" in k for k in matches.values()) else "gap"
+        codes = [code for code, kinds in matches.items() if kind in kinds]
+        if not codes:
+            return proof("quote", "not_found", "quote not found")
+
+        near = cited_near(start)
+        held = [
+            (code, s["section_number"]) for code in codes
+            for s in statute_service.sections_by_statute.get(code, []) if s["chunk_id"] in retrieved[code]
+        ]
+        status, label = (
+            ("found", "exact quote found") if kind == "exact"
+            else ("gap", "words match, but the source has extra text in between")
+        )
+        for code, number in [*(n for n in near if n[0] in codes), *held]:
+            section = statute_service.get_section_detail(code, number)
+            if not section:
+                continue
+            # Answers often quote a BNS section together with the heading printed before it.
+            heading = f"{section['title']}. " if code == "bns-2023" else ""
+            found = find_quote(quote, heading + section["section_text"])
+            if not found or found[0] != kind:
+                continue
+            ranges = [(max(s - len(heading), 0), e - len(heading)) for s, e in found[1] if e > len(heading)]
+            unlisted = section["may_include_next"] and any(
+                c == code and not statute_service.get_section_detail(c, n) for c, n in near
+            )
+            if near and (code, number) not in near and not unlisted and kind == "exact":
+                status = "elsewhere"
+                label = f"exact quote found, but in Section {number} {section['statute_short']}"
+            return proof("quote", status, label, code, number, ranges)
+        return proof("quote", status, label)
+
+    links = [(s, e, check_section(code, number)) for s, e, code, number in cited]
+    links += [(e, e, check_quote(s, e)) for s, e in quotes]
+    links.sort(key=lambda link: link[0])
+
+    parts, position = [], 0
+    for index, (start, end, item) in enumerate(links):
+        text = f"[{answer[start:end]}]" if end > start else f" [{item['label']}]"
+        parts += [answer[position:start], f"{text}(#proof-{index})"]
+        position = end
+    return "".join([*parts, answer[position:]]), [item for _, _, item in links]
+
+
 NUMBER_WORDS = {
     "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
     "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
@@ -207,14 +374,15 @@ def unmatched_figures(
             evidence |= _figures(chunk.get("text", ""))
 
     # Hypothetical examples invent their own numbers.
-    answer = re.sub(r"(?ims)^#+\s*ILLUSTRATIVE EXAMPLES.*?(?=^#{1,3}\s|\Z)", "", answer)
+    answer = EXAMPLES_RE.sub("", answer)
     missing = set()
     for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])|\n+", answer):
         if not {(act, section_num), (None, section_num)} & _all_citations(sentence):
             continue
         claim = re.sub(
             r"^\W*\d+\.\s|\b(?:Pages?|Chunks?(?: Identifiers?)?|Exceptions?|Explanations?|Illustrations?)[\s#:*]*"
-            r"\d+(?:\s*(?:,|and|&|[-–])\s*\d+)*|\b(?:1860|1872|1973|2023|2024)\b",
+            r"\d+(?:\s*(?:,|and|&|[-–])\s*\d+)*"
+            r"|sub-?sections?\s*\(?\d+\)?(?:\s*(?:,|and|or|to)\s*\(?\d+\)?)*|\b(?:1860|1872|1973|2023|2024)\b",
             " ", CITATION_RE.sub(" ", sentence), flags=re.IGNORECASE,
         )
         missing |= _figures(claim) - evidence
@@ -364,11 +532,6 @@ def verify_answer(
 
     # Map all retrieved sources with canonical info
     enriched_sources = []
-    try:
-        from src.statute_service import statute_service
-    except Exception:
-        statute_service = None
-
     for idx, c in enumerate(context_chunks):
         meta = get_statute_info(c.get("source", ""))
         statute_codes_seen.add(meta["short_name"])
@@ -399,7 +562,7 @@ def verify_answer(
             chunk_sections = []
 
         sec_title = None
-        if primary_sec and statute_service is not None:
+        if primary_sec:
             sec_title = statute_service.get_section_title(meta["code"], primary_sec)
 
         # Relevance explanation
@@ -454,7 +617,7 @@ def verify_answer(
     # Compute Overall Verification Status
     if is_abstention:
         overall_status = INSUFFICIENT_EVIDENCE
-        overall_label = "Corpus Evidence Insufficient (Correct Abstention)"
+        overall_label = "The retrieved passages do not answer this question"
     elif len(context_chunks) == 0:
         overall_status = SOURCE_UNAVAILABLE
         overall_label = "Sources Unavailable"
@@ -494,7 +657,7 @@ def verify_answer(
             "name": "Section Identity & Text Confirmation",
             "passed": supported_sections_count == len(cited_sections),
             "detail": (
-                f"{supported_sections_count} of {len(cited_sections)} cited sections confirmed in official gazette chunks."
+                f"{supported_sections_count} of {len(cited_sections)} cited sections found in the retrieved passages."
                 if cited_sections
                 else "General statutory synthesis without specific section invocation."
             ),
@@ -513,7 +676,7 @@ def verify_answer(
             "id": "evidence_containment",
             "name": "Evidence Containment & Context Coverage",
             "passed": len(context_chunks) >= 1,
-            "detail": f"Retrieved {len(context_chunks)} high-relevance chunks with adjacent context expansion.",
+            "detail": f"Retrieved {len(context_chunks)} passages with adjacent context expansion.",
         },
     ]
 
@@ -524,7 +687,11 @@ def verify_answer(
         has_exceptions="exception" in answer.lower(),
     )
 
+    annotated_answer, proofs = _link_proofs(answer, context_chunks)
+
     return {
+        "annotated_answer": annotated_answer,
+        "proofs": proofs,
         "overall_status": overall_status,
         "overall_label": overall_label,
         "is_abstention": is_abstention,

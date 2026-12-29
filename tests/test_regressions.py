@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import src.api as api
 from src.generator import AnswerGenerator
 from src.query_understanding import analyze_legal_query
+from src.quote_check import find_quote
 from src.section_indexer import section_indexer
 from src.statute_service import statute_service
 from src.verifier import extract_citations, verify_answer
@@ -225,5 +226,92 @@ class SectionText(unittest.TestCase):
         self.assertEqual(flagged, {"bns-2023": 0, "bnss-2023": 46, "bsa-2023": 16})
 
 
+class FindQuote(unittest.TestCase):
+    TEXT = statute_service.get_section_detail("bns-2023", "103")["section_text"]
+
+    def kind(self, quote, text=None):
+        found = find_quote(quote, text or self.TEXT)
+        return found and found[0]
+
+    def test_harmless_differences_still_match(self):
+        self.assertEqual(self.kind("WHOEVER commits   *murder* shall be\n> punished"), "exact")
+        self.assertEqual(self.kind("Whoever commits murder ... shall also be liable to fine"), "exact")
+        self.assertEqual(self.kind("Nothing in this Adhiniyam shall", "Nothing in thisAdhiniyam shall apply"), "exact")
+
+    def test_altered_words_never_match(self):
+        self.assertIsNone(self.kind("shall not be punished with death or imprisonment for life"))
+        self.assertIsNone(self.kind("shall also be liable to fine ... Whoever commits murder"))  # wrong order
+
+    def test_dropped_words_are_a_gap_not_a_match(self):
+        source = "The certificate submitted by the party shall not be accepted as evidence in any proceeding."
+        self.assertEqual(self.kind(source.replace(" not", ""), source), "gap")
+
+    def test_ranges_point_at_the_quoted_words(self):
+        _, [(start, end)] = find_quote("any other similar ground", self.TEXT)
+        self.assertEqual(self.TEXT[start:end], "any other similar ground")
+
+
+class ProofLinks(unittest.TestCase):
+    def proofs(self, answer, chunks=MURDER, kind="quote"):
+        result = verify_answer(QUESTION, answer, chunks)
+        return [p for p in result["proofs"] if p["kind"] == kind]
+
+    def test_links_are_inserted_without_changing_the_answer(self):
+        answer = 'Under **Section 103(1)** of BNS, "Whoever commits murder shall be punished with death".'
+        result = verify_answer(QUESTION, answer, MURDER)
+        self.assertEqual(
+            result["annotated_answer"],
+            'Under **[Section 103(1)](#proof-0)** of BNS, "Whoever commits murder shall be '
+            'punished with death" [exact quote found](#proof-1).',
+        )
+        section, quote = result["proofs"]
+        self.assertEqual((section["status"], section["statute_code"], section["section_num"]), ("found", "bns-2023", "103"))
+        self.assertEqual((quote["status"], quote["section_num"]), ("found", "103"))
+
+    def test_quote_statuses(self):
+        for answer, status in {
+            'Section 103 of BNS: "Whoever commits murder shall be fined only".': "not_found",
+            'Section 104 of BNS says "Whoever commits murder shall be punished with death".': "elsewhere",
+        }.items():
+            self.assertEqual([p["status"] for p in self.proofs(answer)], [status], answer)
+
+    def test_quotes_that_get_no_mark(self):
+        self.assertEqual(self.proofs('Section 103 of BNS covers "murder" and "liable to fine".'), [])
+        self.assertEqual(
+            self.proofs('### ILLUSTRATIVE EXAMPLES & APPLICATION\nA says "I will do this tomorrow night".'), [])
+
+    def test_blockquote_without_quotation_marks_is_checked_once(self):
+        answer = "Section 103 of BNS:\n> (1) Whoever commits murder shall be punished with death\n> or imprisonment for life"
+        self.assertEqual([p["status"] for p in self.proofs(answer)], ["found"])
+
+    def test_stray_and_nested_quotation_marks(self):
+        good = 'Section 103 of BNS: "Whoever commits murder shall be punished with death".'
+        self.assertEqual([p["status"] for p in self.proofs(f'A stray " mark here.\n\n{good}')], ["found"])
+        section_2 = section_indexer.get_exact_section_chunks("BNS", "2")
+        nested = 'Section 2 of BNS: "(1) “act” denotes as well a series of acts as a single act".'
+        self.assertEqual([p["status"] for p in self.proofs(nested, section_2)], ["found"])
+
+    def test_section_not_retrieved(self):
+        [proof] = self.proofs("Section 303 of BNS covers theft.", kind="section")
+        self.assertEqual((proof["status"], proof["section_num"]), ("not_retrieved", "303"))
+
+    def test_sections_in_one_phrase_share_the_named_act(self):
+        text = "an offence under Section 65 and sub-section (2) of Section 70 of the BNS"
+        self.assertEqual(extract_citations(text), [("BNS", "65"), ("BNS", "70")])
+
+    def test_a_section_with_no_clear_act_gets_no_link(self):
+        answer = "Section 103 of BNS applies. Section 103 of BNSS differs. See Section 103."
+        self.assertEqual(verify_answer(QUESTION, answer, MURDER)["annotated_answer"].count("](#proof-"), 2)
+
+    def test_subsection_numbers_are_not_missing_figures(self):
+        result = verify_answer(QUESTION, "Under sub-section (7) of Section 103 of BNS, murder is punished.", MURDER)
+        self.assertNotIn("Check claim", result["citations"][0]["status_label"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_section_only_named_in_a_passage_is_not_shown_as_retrieved(self):
+        bail = section_indexer.get_exact_section_chunks("BNSS", "482")
+        [proof] = self.proofs("It excludes Section 65 (BNS).", bail, "section")
+        self.assertEqual((proof["status"], proof["statute_code"], proof["section_num"]), ("mentioned", "bns-2023", "65"))
