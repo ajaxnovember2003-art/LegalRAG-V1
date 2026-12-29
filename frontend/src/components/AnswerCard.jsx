@@ -26,7 +26,7 @@ import { Link } from 'react-router-dom';
 import { formatSourceName, formatPageRange } from '../utils/formatters';
 import Markdown from './Markdown';
 
-export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
+export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOpenProof }) {
   const [copiedType, setCopiedType] = useState(null); // 'text' | 'markdown' | 'citation'
   const [userRating, setUserRating] = useState(null); // 'up' | 'down'
   const [reportState, setReportState] = useState(false);
@@ -121,13 +121,15 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
 
   // Parse structured markdown sections into clean visually distinct panels
   const parsedSections = useMemo(() => {
-    if (!answer) return [];
+    // Same text, with proof links added by the backend's citation check.
+    const text = verification?.annotated_answer ?? answer;
+    if (!text) return [];
 
     // Split on markdown headers (H1-H4)
-    const rawBlocks = answer.split(/(?=(?:^|\n)#{1,4}\s*(?:ANSWER SUMMARY|EXECUTIVE SUMMARY|DIRECT ANSWER|STATUTORY PROVISIONS|LEGAL ANALYSIS|DETAILED LEGAL EXPLANATION|ELEMENTS & CONDITIONS|CONDITIONS|ILLUSTRATIVE EXAMPLES|APPLICATION|RELATED PROVISIONS|HISTORICAL CONCORDANCE|EXCEPTIONS & QUALIFICATIONS|EXCEPTIONS|LIMITATIONS & UNCERTAINTIES|LIMITATIONS|SOURCES & CITATIONS|LAW SAYS|INFERENCE))/gi);
+    const rawBlocks = text.split(/(?=(?:^|\n)#{1,4}\s*(?:ANSWER SUMMARY|EXECUTIVE SUMMARY|DIRECT ANSWER|STATUTORY PROVISIONS|LEGAL ANALYSIS|DETAILED LEGAL EXPLANATION|ELEMENTS & CONDITIONS|CONDITIONS|ILLUSTRATIVE EXAMPLES|APPLICATION|RELATED PROVISIONS|HISTORICAL CONCORDANCE|EXCEPTIONS & QUALIFICATIONS|EXCEPTIONS|LIMITATIONS & UNCERTAINTIES|LIMITATIONS|SOURCES & CITATIONS|LAW SAYS|INFERENCE))/gi);
 
     if (rawBlocks.length <= 1) {
-      return [{ id: 'sec-block-0', title: null, content: answer.trim() }];
+      return [{ id: 'sec-block-0', title: null, content: text.trim() }];
     }
 
     const sections = [];
@@ -152,7 +154,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
     });
 
     return sections;
-  }, [answer]);
+  }, [answer, verification]);
 
   const scrollToSection = (id) => {
     setActiveSectionId(id);
@@ -163,7 +165,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
   };
 
   return (
-    <article className="legal-card p-5 sm:p-7 relative overflow-hidden animate-fade-in" aria-label="Grounded Statutory Synthesis">
+    <article className="@container legal-card p-5 sm:p-7 relative overflow-hidden animate-fade-in" aria-label="Grounded Statutory Synthesis">
       
       {/* Toast Notification Alert */}
       {toastMessage && (
@@ -174,7 +176,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
       )}
 
       {/* ─── Top Header: Status, Query & Grouped Action Toolbar ─────── */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[var(--surface-border)] pb-4 mb-4">
+      <div className="flex flex-col @2xl:flex-row @2xl:items-start justify-between gap-4 border-b border-[var(--surface-border)] pb-4 mb-4">
         
         {/* Left: Title & Verification Status */}
         <div className="space-y-2 min-w-0">
@@ -219,7 +221,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
         </div>
 
         {/* Right: Grouped Action Toolbar */}
-        <div className="flex items-center gap-1.5 self-end sm:self-start flex-wrap shrink-0">
+        <div className="flex items-center gap-1.5 self-start flex-wrap shrink-0">
           <button
             type="button"
             onClick={handleToggleBookmark}
@@ -365,7 +367,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
                 id={sec.id}
                 className="p-5 rounded-xl bg-[var(--surface-secondary)]/80 border border-[var(--surface-border)] text-sm sm:text-base leading-relaxed text-slate-200 font-sans"
               >
-                <Markdown>{sec.content}</Markdown>
+                <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof}>{sec.content}</Markdown>
               </div>
             );
           }
@@ -437,7 +439,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery }) {
                 )}
               </div>
 
-              <Markdown className={`text-sm sm:text-base leading-relaxed text-slate-200 font-sans ${
+              <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof} className={`text-sm sm:text-base leading-relaxed text-slate-200 font-sans ${
                 isLawSays ? 'statutory-blockquote' : ''
               }`}>
                 {sec.content}

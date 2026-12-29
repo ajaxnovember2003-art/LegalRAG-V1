@@ -1,9 +1,8 @@
-import { useState } from 'react';
-import { Routes, Route, useNavigate, Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
 import { useLegalRAG } from './hooks/useLegalRAG';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
-import Home from './pages/Home';
 import Research from './pages/Research';
 import Document from './pages/Document';
 import SearchBar from './components/SearchBar';
@@ -16,6 +15,20 @@ import LoadingState from './components/LoadingState';
 import ErrorState from './components/ErrorState';
 import EmptyState from './components/EmptyState';
 import TermsModal from './components/TermsModal';
+import Modal from './components/Modal';
+import ProofPane from './components/ProofPane';
+
+/** True when there is room for the Act beside the answer. */
+function useIsWide() {
+  const [isWide, setIsWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsWide(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return isWide;
+}
 
 export default function App() {
   const navigate = useNavigate();
@@ -35,6 +48,35 @@ export default function App() {
   const [activeQueryText, setActiveQueryText] = useState('');
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const isWide = useIsWide();
+  const [openProof, setOpenProof] = useState(null);
+  const proofOpener = useRef(null);
+  const showBeside = isWide && Boolean(result && openProof);
+
+  // Show the first proof without a click, but only where it does not cover the answer.
+  useEffect(() => {
+    const { proofs = [], is_abstention } = result?.verification || {};
+    proofOpener.current = null;
+    setOpenProof(
+      (isWide && !is_abstention && proofs.find((p) => p.kind === 'section' && p.status === 'found')) || null
+    );
+  }, [result]);
+
+  // A pane opened beside the answer must not turn into a pop-up when the window narrows.
+  useEffect(() => {
+    if (!isWide) setOpenProof(null);
+  }, [isWide]);
+
+  const handleOpenProof = useCallback((proof) => {
+    proofOpener.current = document.activeElement;
+    setOpenProof(proof);
+  }, []);
+
+  const closeProof = () => {
+    setOpenProof(null);
+    if (isWide) proofOpener.current?.focus();
+  };
 
   const handleSelectQuery = (question) => {
     setActiveQueryText(question);
@@ -67,6 +109,7 @@ export default function App() {
           activeQuery={activeQueryText}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
+          compact={showBeside}
         />
 
         {/* Content Area */}
@@ -76,7 +119,7 @@ export default function App() {
             <Route
               path="/"
               element={
-                <div className={`w-full max-w-5xl 2xl:max-w-6xl mx-auto px-4 sm:px-8 ${
+                <div className={showBeside ? 'w-full px-5 py-4 grid grid-cols-2 gap-5 print:block' : `w-full max-w-5xl 2xl:max-w-6xl mx-auto px-4 sm:px-8 ${
                   !hasActiveResult 
                     ? 'w-full flex flex-col items-center pt-8 pb-10' 
                     : 'w-full py-8 sm:py-10'
@@ -95,7 +138,9 @@ export default function App() {
                     </EmptyState>
                   ) : (
                     /* Active Workspace (Searching / Results) */
-                    <div className="space-y-6 animate-fade-in">
+                    <div className={`space-y-6 animate-fade-in min-w-0 ${
+                      showBeside ? 'h-[calc(100vh-5.5rem)] overflow-y-auto pr-2 print:h-auto print:overflow-visible' : ''
+                    }`}>
                       {/* Top Search Bar */}
                       <section aria-label="Search Legal Knowledge Base">
                         <SearchBar
@@ -129,6 +174,7 @@ export default function App() {
                             result={result}
                             onSelectSource={handleInspectDocument}
                             onSelectQuery={handleSelectQuery}
+                            onOpenProof={handleOpenProof}
                           />
 
                           <EvidencePanel
@@ -149,6 +195,17 @@ export default function App() {
                         </div>
                       )}
                     </div>
+                  )}
+
+                  {showBeside && (
+                    <div className="h-[calc(100vh-5.5rem)] min-w-0 print:hidden">
+                      <ProofPane proof={openProof} onClose={closeProof} />
+                    </div>
+                  )}
+                  {!isWide && result && openProof && (
+                    <Modal onClose={closeProof} className="p-3 bg-black/80" aria-label="Text of the Act">
+                      <ProofPane proof={openProof} onClose={closeProof} />
+                    </Modal>
                   )}
 
                   {/* Document Viewer Modal */}
@@ -180,7 +237,7 @@ export default function App() {
               element={<Document onSelectQuery={handleSelectQuery} />}
             />
 
-            <Route path="*" element={<Home />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>

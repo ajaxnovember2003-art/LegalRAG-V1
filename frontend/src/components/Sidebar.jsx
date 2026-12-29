@@ -47,13 +47,16 @@ export default function Sidebar({
   onDeleteQuery,
   activeQuery = '',
   mobileOpen = false,
-  onCloseMobile 
+  onCloseMobile,
+  compact = false
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState('recent'); // 'recent' | 'saved'
   const [bookmarks, setBookmarks] = useState([]);
   const [confirmClear, setConfirmClear] = useState(false);
   const [sidebarFilter, setSidebarFilter] = useState('');
+
+  useEffect(() => setCollapsed(compact), [compact]);
 
   // Load saved bookmarks from localStorage
   useEffect(() => {
