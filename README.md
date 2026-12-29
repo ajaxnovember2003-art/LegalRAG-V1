@@ -412,6 +412,14 @@ npm run dev
 ```
 Open `http://localhost:5173` in your browser for the full evidence-grounded legal research UI with pipeline trace and statutory inspection.
 
+### 3. Check the Statute Catalog
+
+The section browser reads its sections straight from the PDFs in `data/documents`. To check that every section of the BNS, BNSS and BSA is there, with the title and text printed in the source:
+
+```bash
+python -m unittest discover tests
+```
+
 ---
 
 ## Option B — Terminal / CLI Interface
