@@ -236,7 +236,6 @@ class HybridRetriever:
         # Step 1: Legal Query Analysis
         analysis: QueryAnalysis = analyze_legal_query(query)
         target_act = analysis.target_act
-        target_source = analysis.target_source_file
         target_section = analysis.target_section
         intent = analysis.intent
 
@@ -244,9 +243,13 @@ class HybridRetriever:
         seen_keys = set()
 
         # Step 2: Handle Exact Statutory Queries
+        exact_sections = list(analysis.other_sections)
         if analysis.is_exact_section and target_act and target_section:
-            print(f"[Retriever] Exact statutory lookup triggered: {target_act} Section {target_section}")
-            exact_chunks = self.indexer.get_exact_section_chunks(target_act, target_section)
+            exact_sections.insert(0, (target_act, target_section))
+
+        for act, number in exact_sections:
+            print(f"[Retriever] Exact statutory lookup triggered: {act} Section {number}")
+            exact_chunks = self.indexer.get_exact_section_chunks(act, number)
 
             for rank, chunk in enumerate(exact_chunks, 1):
                 key = (chunk["source"], chunk["chunk_id"])
@@ -257,8 +260,9 @@ class HybridRetriever:
                         "retrieval_method": "exact_statutory_provision",
                         "rrf_score": 1.0 - (rank * 0.01),  # Top ranking tier (0.99, 0.98...)
                         "exact_match": True,
-                        "target_section": target_section,
-                        "target_act": target_act,
+                        "target_section": number,
+                        "target_act": act,
+                        "replaces": analysis.replaces.get((act, number)),
                     }
                     candidates.append(item)
 
@@ -290,23 +294,16 @@ class HybridRetriever:
         if analysis.expanded_terms:
             search_query = query + " " + " ".join(analysis.expanded_terms[:3])
 
-        semantic_res = self.semantic_search(
-            query=search_query,
-            top_k=needed_hybrid * 2,
-            target_source=target_source
-        )
-
-        bm25_res = self.bm25_search(
-            query=search_query,
-            top_k=needed_hybrid * 2,
-            target_act=target_act
-        )
-
-        fused_res = self.rrf_fusion(
-            semantic_results=semantic_res,
-            bm25_results=bm25_res,
-            top_k=needed_hybrid * 2
-        )
+        fused_res = []
+        for act in analysis.search_acts or [target_act]:
+            fused_res += self.rrf_fusion(
+                semantic_results=self.semantic_search(
+                    query=search_query, top_k=needed_hybrid * 2, target_source=SOURCE_MAP.get(act)
+                ),
+                bm25_results=self.bm25_search(query=search_query, top_k=needed_hybrid * 2, target_act=act),
+                top_k=needed_hybrid * 2
+            )
+        fused_res.sort(key=lambda item: item["rrf_score"], reverse=True)
 
         for item in fused_res:
             key = (item["source"], item["chunk_id"])

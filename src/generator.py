@@ -68,12 +68,15 @@ class AnswerGenerator:
 
             source_name = result.get("source", "Unknown Source")
 
+            replaced = result.get("replaces")
+            replaces_text = f"Replaces: {replaced}\n" if replaced else ""
+
             evidence_blocks.append(
                 f"""--- EVIDENCE ITEM {index} ---
 Source Document: {source_name}
 PDF Location: {page_text}
 Chunk Identifier: {result.get('chunk_id', 'N/A')}
-Content:
+{replaces_text}Content:
 {result.get('text', '')}
 """
             )
@@ -91,6 +94,7 @@ CORE COMPLIANCE RULES:
 5. Distinguish current law (BNS/BNSS/BSA in force from 1 July 2024) from repealed law (IPC/CrPC/IEA).
 6. You are an automated informational tool, not a legal advisor.
 7. Users may use popular names the statutory text never uses. "Zero FIR" means information about a cognizable offence given at any police station "irrespective of the area where the offence is committed". If the evidence contains the provision itself, explain it; a missing popular name alone is not insufficient evidence.
+8. A "Replaces:" line comes from this system's concordance table and says which repealed section the provision corresponds to. You may rely on it.
 
 REQUIRED OUTPUT STRUCTURE (Use these markdown headers):
 

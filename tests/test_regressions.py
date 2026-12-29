@@ -4,9 +4,13 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import src.api as api
+from src.context_builder import ContextBuilder
 from src.generator import AnswerGenerator
+from src.pipeline import Cognivault
 from src.query_understanding import analyze_legal_query
 from src.quote_check import find_quote
+from src.reranker import Reranker
+from src.retriever import HybridRetriever
 from src.section_indexer import section_indexer
 from src.statute_service import statute_service
 from src.verifier import extract_citations, verify_answer
@@ -68,6 +72,7 @@ class LetteredSections(unittest.TestCase):
             "Explain IPC 124A": ("BNS", "152"),
             "Section 65B of the Indian Evidence Act": ("BSA", "63"),
             "Section 302 IPC": ("BNS", "103"),
+            "Section 114A of the Indian Evidence Act": ("BSA", "120"),
         }.items():
             result = analyze_legal_query(query)
             self.assertEqual((result.target_act, result.target_section), expected, query)
@@ -385,6 +390,24 @@ class ProofLinks(unittest.TestCase):
         )
         self.assertNotIn("found", [p["status"] for p in self.proofs(joined, chunks, "quote")])
 
+    def test_hyphenated_number_words_match_digits(self):
+        passage = {**FIR[0], "text": "173. (1) The report shall be forwarded within twenty-four hours."}
+        result = verify_answer(
+            "Explain Section 173 of BNSS", "Section 173 of BNSS requires it within 24 hours, that is twenty\u2010four hours.", [passage])
+        self.assertNotIn("Check claim", result["citations"][0]["status_label"])
+        result = verify_answer(
+            "Explain Section 173 of BNSS", "Section 173 of BNSS requires it within 20 hours.", [passage])
+        self.assertIn("Check claim", result["citations"][0]["status_label"])
+
+    def test_sec_without_a_dot_is_a_citation(self):
+        answer = "Section 103 of BNS is silent on reporting (Sec 173 of BNSS)."
+        proofs = verify_answer(QUESTION, answer, MURDER + FIR)["proofs"]
+        self.assertEqual([p["section_num"] for p in proofs], ["103", "173"])
+
+    def test_the_apps_own_no_exceptions_line_is_not_a_quote(self):
+        answer = "Section 103 of BNS:\n> No explicit statutory exceptions were found in the supplied excerpts."
+        self.assertEqual(self.proofs(answer), [])
+
     def test_curly_quotes_inside_curly_quotes_are_checked(self):
         answer = "“the word “act” never includes an omission of any kind”"
         self.assertEqual([p["status"] for p in self.proofs(answer, kind="quote")], ["not_found"])
@@ -411,6 +434,95 @@ class ProofLinks(unittest.TestCase):
             self.assertIsNone(find_quote(quote, text), quote)
         self.assertEqual(find_quote("commits murder [...] be punished with", text)[0], "exact")
         self.assertEqual(find_quote("common object of that", "the object of thecommon object of that thing")[0], "exact")
+
+
+class QuestionsAcrossActs(unittest.TestCase):
+    def sections(self, question):
+        """The (Act, section) pairs whose own text reaches the AI, with only the models faked."""
+        retriever = HybridRetriever.__new__(HybridRetriever)
+        retriever.indexer = section_indexer
+        retriever.semantic_search = MagicMock(return_value=[])
+        retriever.bm25_search = MagicMock(return_value=[])
+        reranker = Reranker.__new__(Reranker)
+        reranker.model = MagicMock()
+        reranker.model.predict.side_effect = lambda pairs: [0.0] * len(pairs)
+        pipeline = Cognivault.__new__(Cognivault)
+        pipeline.retriever, pipeline.reranker = retriever, reranker
+        pipeline.context_builder = ContextBuilder([])
+        pipeline.generator = MagicMock()
+        pipeline.generator.generate.return_value = ("Answer", False)
+        passages = pipeline.answer(question)[1]
+        return {(p["target_act"], p["target_section"]) for p in passages if p.get("exact_match")}
+
+    def test_old_section_questions_look_up_the_new_section(self):
+        for question, expected in {
+            "Which section of BNS replaced Section 302 of the IPC, and what punishment does it give?": ("BNS", "103"),
+            "What is the BNS equivalent of IPC 302?": ("BNS", "103"),
+            "What is Section 420 IPC in BNS?": ("BNS", "318"),
+            "Which BNS section replaced Section 378 of the Indian Penal Code?": ("BNS", "303"),
+            "Which BNSS section replaced Section 154 of the CrPC?": ("BNSS", "173"),
+        }.items():
+            self.assertEqual(self.sections(question), {expected}, question)
+
+    def test_the_ai_is_told_which_old_section_a_passage_replaced(self):
+        retriever = HybridRetriever.__new__(HybridRetriever)
+        retriever.indexer = section_indexer
+        retriever.semantic_search = retriever.bm25_search = MagicMock(return_value=[])
+        generator = AnswerGenerator.__new__(AnswerGenerator)
+        for question in ("Which section of BNS replaced Section 302 of the IPC?", "Section 302 IPC"):
+            self.assertIn("Replaces: IPC Section 302", generator.build_prompt(question, retriever.search(question)))
+        self.assertNotIn("Replaces: IPC", generator.build_prompt(QUESTION, retriever.search(QUESTION)))
+
+    def test_an_old_number_is_never_looked_up_in_the_new_act(self):
+        self.assertEqual(self.sections("Which section of BNS replaced Section 323 of the IPC?"), set())
+
+    def test_two_acts_in_one_question_are_both_looked_up(self):
+        for question, expected in {
+            "What is the punishment for murder under Section 103 of BNS, and how is an FIR registered under Section 173 of BNSS?":
+                {("BNS", "103"), ("BNSS", "173")},
+            "Compare Section 101 of BNS and Section 103 of BNS": {("BNS", "101"), ("BNS", "103")},
+            "Explain Section 63 of BSA and Section 302 of IPC": {("BSA", "63"), ("BNS", "103")},
+        }.items():
+            self.assertEqual(self.sections(question), expected, question)
+
+    def test_crime_plus_police_questions_include_the_procedure(self):
+        for question, expected in {
+            "What happens after a murder is reported to the police?": ("BNSS", "173"),
+            "How do I file an FIR for theft?": ("BNSS", "173"),
+            "Can police arrest a person for murder without a warrant?": ("BNSS", "35"),
+            "Can a person accused of murder get bail?": ("BNSS", "480"),
+        }.items():
+            self.assertIn(expected, self.sections(question), question)
+            self.assertIn("BNS", analyze_legal_query(question).search_acts, question)
+
+    def test_an_act_named_for_another_section_is_only_a_hint(self):
+        question = "Explain Section 103 of BNS and Section 173 of BNSS"
+        answer = (
+            "Section 173 of BNSS covers FIRs. For Section 103 of the BNS, a woman officer records it "
+            "and the statement is taken under section 183(6)(a)."
+        )
+        numbers = [(p["statute_code"], p["section_num"]) for p in verify_answer(question, answer, MURDER + FIR)["proofs"]]
+        self.assertEqual(numbers, [("bnss-2023", "173"), ("bns-2023", "103")])
+
+    def test_a_guessed_act_is_not_reported_as_a_mismatch(self):
+        arrest = section_indexer.get_exact_section_chunks("BNSS", "35")
+        result = verify_answer(
+            "Can police arrest a person for murder without a warrant?", "Section 35 of BNSS allows it.", arrest)
+        self.assertEqual(result["overall_label"], "Cited sections found; claims not verified")
+
+    def test_a_section_keeps_its_act_when_another_act_is_named_in_passing(self):
+        arrest = section_indexer.get_exact_section_chunks("BNSS", "35")
+        answer = (
+            "Section 35 of the BNSS allows arrest.\n\n"
+            "The excerpts omit the Bharatiya Nyaya Sanhita, 2023, though they confirm the rule in Section 35."
+        )
+        proofs = verify_answer("Can police arrest for murder?", answer, arrest)["proofs"]
+        self.assertEqual([p["statute_code"] for p in proofs], ["bnss-2023"] * 2)
+
+    def test_naming_one_act_keeps_the_search_in_it(self):
+        for question in ("Punishment for filing a false FIR under BNS", "What is the first punishment for theft under BNS?"):
+            self.assertEqual(analyze_legal_query(question).search_acts, ["BNS"], question)
+            self.assertEqual(self.sections(question), set(), question)
 
 
 if __name__ == "__main__":

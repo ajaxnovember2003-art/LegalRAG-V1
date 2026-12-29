@@ -89,7 +89,7 @@ _NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\((?:\d{1,3}|[A-Z]{1,2}|[IVX]+)\))*"
 CITATION_RE = re.compile(
     rf"(?:\b(?P<before>{_ACT})(?:,?\s*(?:1860|1872|1973|2023))?[\s:(*]+)?"
     rf"\b(?<!sub[-‑– ])(?:Sections\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
-    rf"|(?:Section|Sec\.)\s+(?P<one>{_NUM}))"
+    rf"|(?:Section|Sec\.?)\s+(?P<one>{_NUM}))"
     rf"(?:[\s,*(]*(?:(?:of|under|in)\s+)?(?:the\s+)?(?:(?:repealed|old|erstwhile)\s+)?(?P<after>{_ACT})\b)?",
     re.IGNORECASE,
 )
@@ -226,6 +226,7 @@ def _quote_spans(answer: str) -> List[Tuple[int, int]]:
     return sorted(
         (start, end) for start, end in spans
         if len(re.findall(r"\w+", answer[start:end])) >= MIN_QUOTE_WORDS
+        and "in the supplied excerpts" not in answer[start:end]  # the prompt's own "no exceptions" sentence
         and not any(s <= start < e for s, e in examples)
     )
 
@@ -278,7 +279,8 @@ def _answer_citations(
             is_tied = laws[-1][3]  # "Bharatiya Nyaya Sanhita, 2023 (BNS)" is one name
         laws.append((m.start(), m.end(), act, is_tied))
 
-    def resolve(start: int, end: int, number: str) -> Optional[str]:
+    def resolve(start: int, end: int, number: str) -> Tuple[Optional[str], bool]:
+        """The Act, and whether something close to the citation says so."""
         b = max(i for i, block in enumerate(blocks) if block[0] <= start)
         block_start, block_end, _ = blocks[b]
         stops = [m.end() for m in _SENTENCE_END.finditer(answer, block_start, block_end)]
@@ -289,16 +291,18 @@ def _answer_citations(
             (act, bool(re.fullmatch(r"(?:,?\s*\d{4})?[\s,:()*]*", answer[stop:start])))
             for at, stop, act, is_tied in reversed(laws) if not is_tied and sentence <= at < start
         ), (None, False))
-        if nearest and nearest not in OUTSIDE_ACTS and (introduces or asked in (None, nearest)):
-            return nearest
+        if nearest and nearest not in OUTSIDE_ACTS and introduces:
+            return nearest, True
         same_number = {act for _, _, act, n in spans if n == number and act}
         if same_number:
-            return same_number.pop() if len(same_number) == 1 else None
+            return (same_number.pop() if len(same_number) == 1 else None), True
+        if nearest and nearest not in OUTSIDE_ACTS and asked in (None, nearest):
+            return nearest, False
         repealed_after = any(
             act in REPEALED_ACTS and not is_tied and end <= at < sentence_end for at, _, act, is_tied in laws
         )
         if nearest in OUTSIDE_ACTS or repealed_after:  # "Under the Arms Act, Section 27": ours only if a passage has it
-            return None if find_section_in_chunks(number, context_chunks) else OTHER_LAW
+            return (None if find_section_in_chunks(number, context_chunks) else OTHER_LAW), True
 
         # Named earlier in the block, or in the heading or "Under the BNSS:" line that introduces it.
         places = [(block_start, start)]
@@ -308,13 +312,28 @@ def _answer_citations(
             if _is_heading(text):
                 break
         for low, high in places:
-            named = [act for at, _, act, is_tied in laws
+            named = [(act, is_tied) for at, _, act, is_tied in laws
                      if low <= at < high and act not in OUTSIDE_ACTS and not (is_tied and asked)]
             if named:
-                return named[-1] if asked in (None, named[-1]) else None
-        return asked or _only_act(answer)
+                act, is_tied = named[-1]
+                if asked not in (None, act) or is_tied and not find_section_in_chunks(number, context_chunks, act):
+                    return (None, False)
+                return act, True
+        return asked or _only_act(answer), False
 
-    return [(s, e, act or (resolve(s, e, n) if n.isdigit() else OTHER_LAW), n) for s, e, act, n in spans]
+    found = [
+        (s, e, n, *((act, True) if act else resolve(s, e, n) if n.isdigit() else (OTHER_LAW, True)))
+        for s, e, act, n in spans
+    ]
+    # A section placed only by a passing mention follows the same number's clearer citations.
+    clear = {}
+    for _, _, number, act, sure in found:
+        if sure and act and act not in OUTSIDE_ACTS:
+            clear.setdefault(number, set()).add(act)
+    return [
+        (s, e, act if sure or len(clear.get(number, ())) != 1 else next(iter(clear[number])), number)
+        for s, e, number, act, sure in found
+    ]
 
 
 def _link_proofs(
@@ -445,11 +464,16 @@ NUMBER_WORDS = {
     "thirty": "30", "sixty": "60", "ninety": "90", "hundred": "100",
     "thousand": "1000",
 }
+TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
 
 
 def _figures(text: str) -> set:
     """Numbers (digits or words) and punishment terms stated in a passage."""
     text = text.lower().replace(",", "")
+    text = re.sub(
+        r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s\u2010-\u2015-]+(one|two|three|four|five|six|seven|eight|nine)\b",
+        lambda m: str(10 * (2 + TENS.index(m[1])) + int(NUMBER_WORDS[m[2]])), text,
+    )
     for word, digit in NUMBER_WORDS.items():
         text = re.sub(rf"\b{word}\b", digit, text)
     found = set(re.findall(r"\b\d+\b", text))
@@ -717,7 +741,8 @@ def verify_answer(
     target_act = q_analysis.target_act
     act_consistent = True
     if target_act:
-        act_consistent = any(_chunk_act(c) == target_act for c in context_chunks)
+        wanted = q_analysis.search_acts or [target_act]
+        act_consistent = any(_chunk_act(c) in wanted for c in context_chunks)
 
     # Compute Overall Verification Status
     if is_abstention:
