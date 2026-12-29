@@ -30,6 +30,9 @@ Thumbs.db
 .idea/
 data/processed/
 
+# User-submitted issue reports
+data/reports/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

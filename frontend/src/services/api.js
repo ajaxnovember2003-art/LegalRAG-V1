@@ -73,5 +73,22 @@ export async function getHistoricalMappings(statuteCode = null) {
   return response.data;
 }
 
+/**
+ * POST /api/reports
+ * Saves a problem reported on an answer. Resolves only when the
+ * backend confirms that the report was stored.
+ */
+export async function submitReport({ question, answer, citations, note }) {
+  const response = await api.post(
+    '/api/reports',
+    { question, answer, citations, note },
+    { timeout: 15_000 }
+  );
+  if (!response.data?.id) {
+    throw new Error('The backend did not confirm the report.');
+  }
+  return response.data;
+}
+
 export default api;
 

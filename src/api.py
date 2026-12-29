@@ -7,6 +7,7 @@ the pipeline via HTTP endpoints.
 """
 
 import os
+import sqlite3
 import time
 import traceback
 from typing import Any, Dict, List, Optional
@@ -21,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from src.report_store import save_report
 from src.verifier import verify_answer
 from src.statute_service import statute_service
 
@@ -102,6 +104,23 @@ class QueryResponse(BaseModel):
     pipeline_stages: List[str]
     verification: Optional[VerificationDetails] = None
     follow_ups: Optional[List[str]] = None
+
+
+class ReportRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=2000)
+    answer: str = Field(..., max_length=100_000)
+    citations: List[CitationItem] = Field(default_factory=list, max_length=500)
+    note: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="The user's description of the problem."
+    )
+
+
+class ReportResponse(BaseModel):
+    id: int
+    created_at: str
 
 
 class HealthResponse(BaseModel):
@@ -292,6 +311,34 @@ def query_legal_rag(request: QueryRequest):
         verification=verification_details,
         follow_ups=verification_data.get("follow_ups", []),
     )
+
+
+# ─── Issue Reports Endpoint ────────────────────────────
+
+@app.post("/api/reports", response_model=ReportResponse, status_code=201)
+def create_report(request: ReportRequest):
+    """Save a problem a user reported on an answer. Responds 201 only once it is stored."""
+    note = request.note.strip()
+
+    if not note:
+        raise HTTPException(
+            status_code=400,
+            detail="Please describe the problem.",
+        )
+
+    try:
+        return save_report(
+            question=request.question,
+            answer=request.answer,
+            citations=[c.model_dump() for c in request.citations],
+            note=note,
+        )
+    except (sqlite3.Error, OSError):
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail="The report could not be saved.",
+        )
 
 
 # ─── Statutes Directory & Historical Concordance Endpoints ─
