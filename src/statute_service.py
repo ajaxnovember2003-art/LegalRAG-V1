@@ -1,8 +1,8 @@
 """
 LegalRAG Statute Catalog and Historical Concordance Service
 
-Indexes statutory provisions directly from the official processed Gazette chunks
-and provides verified historical concordance between colonial acts (IPC, CrPC, IEA)
+Catalogs every section of the three Acts, with its own title and text, directly
+from the source PDFs (see section_parser.py), and provides verified historical concordance between colonial acts (IPC, CrPC, IEA)
 and the enacted 2023 Sanhitas (BNS, BNSS, BSA).
 """
 
@@ -11,6 +11,12 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+try:
+    from src.section_parser import parse_sections
+except ImportError:  # run from inside src/, like chunker.py
+    from section_parser import parse_sections
+
+DOCUMENTS_DIR = Path("data/documents")
 PROCESSED_DIR = Path("data/processed")
 
 # Canonical Statute Definitions
@@ -25,6 +31,7 @@ STATUTE_SPECS = [
         "effective_date": "1 July 2024",
         "chunk_file": "BNS2023_chunks.json",
         "source_pdf": "BNS2023.pdf",
+        "pdf_layout": "bns",
         "total_enacted_sections": 358,
         "description": "The substantive penal code defining criminal offences, punishments, general exceptions, and offenses against the State, body, and property.",
     },
@@ -38,6 +45,7 @@ STATUTE_SPECS = [
         "effective_date": "1 July 2024",
         "chunk_file": "250884_2_english_01042024_chunks.json",
         "source_pdf": "250884_2_english_01042024.pdf",
+        "pdf_layout": "gazette",
         "total_enacted_sections": 531,
         "description": "The procedural framework governing criminal investigation, arrest safeguards, Zero FIRs, forensic mandates, trial timelines, and electronic proceedings.",
     },
@@ -51,6 +59,7 @@ STATUTE_SPECS = [
         "effective_date": "1 July 2024",
         "chunk_file": "250882_english_01042024_0_chunks.json",
         "source_pdf": "250882_english_01042024_0.pdf",
+        "pdf_layout": "gazette",
         "total_enacted_sections": 170,
         "description": "The law of evidence governing relevancy, burden of proof, expert opinion, and primary admissibility of electronic and digital records.",
     },
@@ -292,88 +301,74 @@ class StatuteService:
         self._load_all_sections()
 
     def _load_all_sections(self):
-        """Parse all chunk files to catalog real statutory sections."""
+        """Catalog every section of each Act from its source PDF."""
         for spec in self.statutes:
             code = spec["code"]
-            chunk_file_path = PROCESSED_DIR / spec["chunk_file"]
             self.sections_by_statute[code] = []
 
-            if not chunk_file_path.exists():
+            pdf_path = DOCUMENTS_DIR / spec["source_pdf"]
+            try:
+                parsed = parse_sections(pdf_path, spec["pdf_layout"])
+            except Exception as e:
+                print(f"[StatuteService] Error parsing {pdf_path}: {e}")
                 continue
 
-            try:
-                with open(chunk_file_path, "r", encoding="utf-8") as f:
-                    chunks = json.load(f)
+            chunks = self._load_chunks(spec["chunk_file"])
+            mappings = {
+                h["new_section"]: h
+                for h in self.historical_mappings
+                if h["statute_code"] == code
+            }
 
-                seen_sections = set()
+            for section in parsed:
+                number = str(section["number"])
+                text = section["text"]
+                start, end = section["page_start"], section["page_end"]
+                self.sections_by_statute[code].append({
+                    "statute_code": code,
+                    "statute_name": spec["full_name"],
+                    "statute_short": spec["short_name"],
+                    "section_number": number,
+                    "slug": f"section-{number}",
+                    "title": section["title"] or f"Section {number} of {spec['short_name']}",
+                    "gazette_page": f"Page {start}" if start == end else f"Pages {start}–{end}",
+                    "chunk_id": self._find_chunk_id(chunks, section),
+                    "source_file": spec["source_pdf"],
+                    "excerpt": text[:600] + ("…" if len(text) > 600 else ""),
+                    "full_chunk_text": text,
+                    "historical_mapping": mappings.get(number),
+                })
 
-                for chunk in chunks:
-                    text = chunk.get("text", "")
-                    chunk_id = chunk.get("chunk_id")
-                    page_start = chunk.get("page_start", chunk.get("page"))
-                    page_end = chunk.get("page_end", chunk.get("page"))
-                    page_display = (
-                        f"Page {page_start}"
-                        if page_start == page_end or page_end is None
-                        else f"Pages {page_start}–{page_end}"
-                    )
+            missing = self.get_missing_sections(code)
+            if missing:
+                print(f"[StatuteService] {spec['short_name']}: sections not found in {pdf_path}: {missing}")
 
-                    # Extract section heading lines like "103. (1) Whoever commits murder..."
-                    # or "Definitions. 2. (1)..."
-                    matches = re.finditer(
-                        r"(?:^|\n|\.\s+)([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
-                        text,
-                    )
+    @staticmethod
+    def _load_chunks(chunk_file: str) -> List[Dict[str, Any]]:
+        """Load the retrieval chunks, if chunker.py has been run."""
+        try:
+            with open(PROCESSED_DIR / chunk_file, "r", encoding="utf-8") as f:
+                chunks = json.load(f)
+        except (OSError, ValueError):
+            return []
+        return [{**c, "squashed": re.sub(r"\s+", "", c.get("text", ""))} for c in chunks]
 
-                    for m in matches:
-                        sec_num = m.group(1).strip()
-                        raw_title = m.group(3).strip()
+    @staticmethod
+    def _find_chunk_id(chunks: List[Dict[str, Any]], section: Dict[str, Any]) -> Optional[int]:
+        """Find the retrieval chunk in which a section's text begins."""
+        opening = re.sub(r"^\d+\s*\.|\s+", "", section["text"])[:40]
+        for chunk in chunks:
+            first = chunk.get("page_start", chunk.get("page"))
+            last = chunk.get("page_end", chunk.get("page"))
+            if first <= section["page_start"] <= last and opening in chunk["squashed"]:
+                return chunk.get("chunk_id")
+        return None
 
-                        # Validate reasonable section number
-                        if not sec_num.isdigit() or int(sec_num) > spec["total_enacted_sections"] + 20:
-                            continue
-
-                        if sec_num in seen_sections:
-                            continue
-
-                        # Clean up title
-                        title = re.sub(r'^(In this|Where any|Whenever|Unless|Whoever|Notwithstanding).*', '', raw_title, flags=re.IGNORECASE).strip()
-                        if not title or len(title) < 4:
-                            title = f"Section {sec_num} of {spec['short_name']}"
-
-                        # Find matching historical mapping if any
-                        hist_match = next(
-                            (
-                                h
-                                for h in self.historical_mappings
-                                if h["statute_code"] == code and h["new_section"] == sec_num
-                            ),
-                            None,
-                        )
-
-                        seen_sections.add(sec_num)
-                        self.sections_by_statute[code].append({
-                            "statute_code": code,
-                            "statute_name": spec["full_name"],
-                            "statute_short": spec["short_name"],
-                            "section_number": sec_num,
-                            "slug": f"section-{sec_num}",
-                            "title": title,
-                            "gazette_page": page_display,
-                            "chunk_id": chunk_id,
-                            "source_file": spec["source_pdf"],
-                            "excerpt": text[:600] + ("…" if len(text) > 600 else ""),
-                            "full_chunk_text": text,
-                            "historical_mapping": hist_match,
-                        })
-
-                # Sort sections numerically
-                self.sections_by_statute[code].sort(
-                    key=lambda s: int(re.sub(r"\D", "", s["section_number"]) or 0)
-                )
-
-            except Exception as e:
-                print(f"[StatuteService] Error parsing {chunk_file_path}: {e}")
+    def get_missing_sections(self, statute_code: str) -> List[int]:
+        """Enacted section numbers that could not be found in the source PDF."""
+        spec = next(s for s in self.statutes if s["code"] == statute_code)
+        found = {int(s["section_number"]) for s in self.sections_by_statute.get(statute_code, [])}
+        return [n for n in range(1, spec["total_enacted_sections"] + 1) if n not in found]
 
     def get_statutes_summary(self) -> List[Dict[str, Any]]:
         """Return high-level summary of all 3 statutes with cataloged section counts."""
@@ -384,6 +379,7 @@ class StatuteService:
             result.append({
                 **spec,
                 "cataloged_sections_count": indexed_count,
+                "missing_sections": self.get_missing_sections(code),
                 "data_status": "INDEXED_AND_READY" if indexed_count > 0 else "AVAILABLE",
             })
         return result
@@ -465,28 +461,7 @@ class StatuteService:
             if h.get("statute_code") == code_key and str(h.get("new_section")) == clean_sec:
                 return h.get("new_title")
 
-        # Common canonical titles across Indian statutes
-        common_titles = {
-            "1": "Short title, commencement and application",
-            "2": "Definitions",
-            "3": "General exceptions / Acts done by several persons",
-            "4": "Punishments",
-            "101": "Culpable homicide",
-            "103": "Punishment for murder",
-            "115": "Voluntarily causing hurt",
-            "173": "Information in cognizable cases (First Information Report)",
-            "176": "Mandatory forensic investigation",
-            "303": "Theft",
-            "318": "Cheating and dishonestly inducing delivery of property",
-            "356": "Inquiry, trial or judgment in absentia of proclaimed offender",
-            "480": "When bail may be taken in case of non-bailable offence",
-            "482": "Anticipatory bail",
-            "528": "Saving of inherent powers of High Court",
-            "23": "Information from accused proved in police custody",
-            "61": "Admissibility of electronic or digital record as primary evidence",
-            "63": "Admissibility of electronic records and digital certificates",
-        }
-        return common_titles.get(clean_sec)
+        return None
 
     def get_historical_mappings(self, statute_code: Optional[str] = None) -> List[Dict[str, Any]]:
         """Get verified historical concordance table."""
