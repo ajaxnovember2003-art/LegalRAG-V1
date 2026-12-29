@@ -9,13 +9,13 @@ import {
   ExternalLink,
   Layers,
   Sparkles,
-  Search,
   BookOpen,
   CheckCircle2,
   AlertTriangle,
   ArrowRightLeft,
   SlidersHorizontal,
-  Info
+  Info,
+  ArrowRight
 } from 'lucide-react';
 import { formatSourceName, formatPageRange, formatScore } from '../utils/formatters';
 
@@ -56,12 +56,12 @@ export default function SourceCard({
 
   // Directory URL for direct navigation
   const directoryUrl = primarySection 
-    ? `/statutes/${source.statute_code || 'all'}/${primarySection ? `section-${primarySection}` : ''}`
+    ? `/statutes/${source.statute_code || 'all'}/section-${primarySection}`
     : `/statutes/${source.statute_code || 'all'}`;
 
   return (
     <article 
-      className={`legal-card group transition-all duration-200 relative overflow-hidden ${
+      className={`legal-card p-4 sm:p-5 group transition-all duration-200 relative overflow-hidden ${
         isToc 
           ? 'border-amber-500/30 bg-amber-950/10' 
           : 'hover:border-[var(--gold-400)]/40'
@@ -71,17 +71,17 @@ export default function SourceCard({
       {/* ─── Top Header: Act, Section & Actions ───────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
         <div className="flex items-start gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--gold-500)]/20 text-[var(--gold-400)] font-mono text-sm font-bold border border-[var(--gold-500)]/30 shrink-0 mt-0.5">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--gold-500)]/15 text-[var(--gold-400)] font-code text-xs font-bold border border-[var(--gold-500)]/25 shrink-0 mt-0.5">
             #{rank}
           </span>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
+              <h3 className="text-sm sm:text-base font-bold text-white">
                 {actName}
               </h3>
               
               {primarySection && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-code font-bold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
                   <BookOpen className="h-3 w-3" />
                   Section {primarySection}
                 </span>
@@ -94,14 +94,14 @@ export default function SourceCard({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] mt-1">
-              <span className="font-mono text-xs text-[var(--navy-200)] font-medium">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] mt-1 font-code">
+              <span className="text-slate-400">
                 {source.source}
               </span>
               {pageRange && (
                 <>
                   <span>•</span>
-                  <span className="font-medium text-[var(--text-secondary)]">{pageRange}</span>
+                  <span className="text-[var(--gold-300)]">{pageRange}</span>
                 </>
               )}
               {source.chunk_id != null && (
@@ -115,11 +115,11 @@ export default function SourceCard({
         </div>
 
         {/* Action icons & Directory Navigation */}
-        <div className="flex items-center gap-2 self-end sm:self-start flex-wrap">
+        <div className="flex items-center gap-1.5 self-end sm:self-start flex-wrap">
           {primarySection && (
             <Link
               to={directoryUrl}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 transition-colors"
               title="Open section in Statutes Directory"
             >
               <BookOpen className="h-3.5 w-3.5" />
@@ -131,10 +131,10 @@ export default function SourceCard({
             type="button"
             onClick={handleCopy}
             title="Copy passage to clipboard"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--navy-800)]/80 hover:bg-[var(--navy-750)] border border-[var(--surface-border)] transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] transition-colors cursor-pointer"
             aria-label="Copy passage"
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-[var(--success)]" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
 
@@ -143,7 +143,7 @@ export default function SourceCard({
               type="button"
               onClick={() => onViewDocument(source)}
               title="Inspect full source passage in modal"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--gold-400)] hover:text-[var(--gold-300)] bg-[var(--gold-500)]/10 hover:bg-[var(--gold-500)]/20 border border-[var(--gold-500)]/30 transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--gold-400)] hover:text-[var(--gold-300)] bg-[var(--gold-500)]/10 hover:bg-[var(--gold-500)]/20 border border-[var(--gold-500)]/25 transition-colors cursor-pointer"
               aria-label="Inspect full source"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -153,37 +153,37 @@ export default function SourceCard({
         </div>
       </div>
 
-      {/* ─── Legal Relevance & Method Badges ─────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      {/* ─── Legal Relevance & Grounding Badges ─────────────────────── */}
+      <div className="flex flex-wrap items-center gap-2 mb-2.5">
         {/* Retrieval Method Badge */}
         {retrievalMethod === 'exact_statutory_provision' && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-            <CheckCircle2 className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <CheckCircle2 className="h-3 w-3" />
             Exact Statutory Provision
           </span>
         )}
         {retrievalMethod === 'statutory_concordance' && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-            <ArrowRightLeft className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+            <ArrowRightLeft className="h-3 w-3" />
             Statutory Concordance
           </span>
         )}
         {retrievalMethod === 'hybrid_rrf' && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            <Sparkles className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            <Sparkles className="h-3 w-3" />
             Hybrid Lexical + Semantic
           </span>
         )}
 
         {/* Grounding Status Badge */}
         {isToc ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
-            <AlertTriangle className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            <AlertTriangle className="h-3 w-3" />
             Index / Concordance Table
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <Check className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <Check className="h-3 w-3" />
             Operative Provision
           </span>
         )}
@@ -193,55 +193,45 @@ export default function SourceCard({
           <button
             type="button"
             onClick={() => setShowLocalTechnical(!showLocalTechnical)}
-            className="ml-auto inline-flex items-center gap-1 text-[11px] font-mono text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+            className="ml-auto inline-flex items-center gap-1 text-[11px] font-code text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="h-3 w-3" />
-            <span>{showLocalTechnical ? 'Hide Pipeline Metrics' : 'Pipeline Metrics'}</span>
+            <span>{showLocalTechnical ? 'Hide Metrics' : 'Pipeline Metrics'}</span>
           </button>
         )}
       </div>
 
-      {/* ─── Relevance Explanation Callout ───────────────────────────── */}
+      {/* Relevance Explanation Callout */}
       {relevanceExplanation && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--navy-900)]/70 border border-[var(--surface-border)] text-xs text-slate-300 flex items-center gap-2">
+        <div className="mb-2.5 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs text-slate-300 flex items-center gap-2">
           <Info className="h-3.5 w-3.5 text-[var(--gold-400)] shrink-0" />
           <span>{relevanceExplanation}</span>
         </div>
       )}
 
-      {/* ─── TOC Contamination Notice (if applicable) ─────────────────── */}
-      {isToc && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-amber-950/30 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <strong className="font-semibold">Preliminary Index Passage:</strong> This chunk contains the Gazette arrangement of sections or historical correspondence index, not the substantive operative statutory text.
-          </div>
-        </div>
-      )}
-
-      {/* ─── Technical Pipeline Metrics (Developer/Researcher Mode) ──── */}
+      {/* Technical Pipeline Metrics (Developer/Researcher Mode) */}
       {shouldShowTechnical && (
-        <div className="mb-3 p-3 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs font-mono space-y-1.5 animate-fade-in">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold-400)] mb-1 flex items-center gap-1">
+        <div className="mb-3 p-3 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs font-code space-y-1.5 animate-fade-in">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--gold-400)] mb-1 flex items-center gap-1.5">
             <SlidersHorizontal className="h-3 w-3" />
-            Internal Retrieval & Reranker Pipeline Metrics
+            Internal Retrieval & Reranker Metrics
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-slate-300">
             <div>
-              <span className="text-slate-500 block">Rerank Score:</span>
-              <span className="text-[var(--gold-400)] font-semibold">{rerankScore ?? 'N/A'}</span>
+              <span className="text-slate-500 block text-[10px]">Rerank Score:</span>
+              <span className="text-[var(--gold-400)] font-semibold">{rerankScore ?? 'N/A (Window ±1)'}</span>
             </div>
             <div>
-              <span className="text-slate-500 block">RRF Fusion Score:</span>
+              <span className="text-slate-500 block text-[10px]">RRF Score:</span>
               <span className="text-sky-300 font-semibold">{rrfScore ?? 'N/A'}</span>
             </div>
             <div>
-              <span className="text-slate-500 block">Dense Rank:</span>
-              <span className="text-purple-300">{source.semantic_rank ? `#${source.semantic_rank}` : 'None'}</span>
+              <span className="text-slate-500 block text-[10px]">Dense Rank:</span>
+              <span className="text-purple-300">{source.semantic_rank ? `#${source.semantic_rank}` : 'Expanded'}</span>
             </div>
             <div>
-              <span className="text-slate-500 block">BM25 Rank:</span>
-              <span className="text-emerald-300">{source.bm25_rank ? `#${source.bm25_rank}` : 'None'}</span>
+              <span className="text-slate-500 block text-[10px]">BM25 Rank:</span>
+              <span className="text-emerald-300">{source.bm25_rank ? `#${source.bm25_rank}` : 'Expanded'}</span>
             </div>
           </div>
         </div>
@@ -249,25 +239,25 @@ export default function SourceCard({
 
       {/* ─── Passage Text Excerpt ─────────────────────────────────────── */}
       <div className="relative">
-        <p className={`text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed font-sans whitespace-pre-wrap ${!expanded ? 'line-clamp-4' : ''}`}>
+        <p className={`text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap ${!expanded ? 'line-clamp-3' : ''}`}>
           {passage}
         </p>
 
-        {passage.length > 220 && (
+        {passage.length > 200 && (
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
-            className="mt-3 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--gold-400)] hover:text-[var(--gold-300)] transition-colors cursor-pointer"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--gold-400)] hover:text-[var(--gold-300)] transition-colors cursor-pointer"
           >
             {expanded ? (
               <>
-                <ChevronUp className="h-4 w-4" />
+                <ChevronUp className="h-3.5 w-3.5" />
                 <span>Show less</span>
               </>
             ) : (
               <>
-                <ChevronDown className="h-4 w-4" />
-                <span>Read full statutory passage ({passage.length} chars)</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+                <span>Read full statutory passage ({passage.length} characters)</span>
               </>
             )}
           </button>

@@ -40,61 +40,64 @@ export default function Home({ selectedHistoryQuery }) {
     setActiveDocument(source);
   };
 
+  const hasActiveResult = Boolean(result || loading || error);
+
   return (
-    <div className="w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-6 sm:px-10 py-6 sm:py-10">
-      {/* Search Bar section */}
-      <section className="mb-6 sm:mb-8" aria-label="Search Legal Knowledge Base">
-        <SearchBar
-          onSubmit={handleSubmit}
-          loading={loading}
-          initialQuery={selectedHistoryQuery}
-        />
-      </section>
-
-      {/* Query Suggestions (when not loading and no result) */}
-      {!loading && !result && !error && (
-        <section className="mb-8" aria-label="Example Legal Queries">
-          <QuerySuggestions onSelect={handleSubmit} />
-        </section>
-      )}
-
-      {/* Loading state */}
-      {loading && <LoadingState query={query} />}
-
-      {/* Error state */}
-      {error && !loading && (
-        <ErrorState error={error} onRetry={handleRetry} />
-      )}
-
-      {/* Empty state (no query yet) */}
-      {!loading && !result && !error && (
-        <EmptyState onSelectExample={handleSubmit} />
-      )}
-
-      {/* Active Results Display */}
-      {!loading && result && (
-        <div className="space-y-6">
-          {/* Main Grounded Answer */}
-          <AnswerCard result={result} />
-
-          {/* Evidence Breakdown & Badges */}
-          <EvidencePanel
-            sources={result.sources}
-            onSelectSource={handleInspectDocument}
+    <div className="w-full max-w-5xl 2xl:max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-10">
+      {!hasActiveResult ? (
+        <EmptyState onSelectExample={handleSubmit}>
+          <SearchBar
+            onSubmit={handleSubmit}
+            loading={loading}
+            initialQuery={selectedHistoryQuery}
           />
+        </EmptyState>
+      ) : (
+        <div className="space-y-6 animate-fade-in">
+          {/* Top Search Bar */}
+          <section aria-label="Search Legal Knowledge Base">
+            <SearchBar
+              onSubmit={handleSubmit}
+              loading={loading}
+              initialQuery={selectedHistoryQuery || query}
+              isCompact={true}
+            />
+          </section>
 
-          {/* Pipeline Architectural Trace */}
-          <RetrievalTrace
-            stages={result.pipeline_stages}
-            processingTime={result.processing_time_seconds}
-            sourcesCount={result.sources?.length}
-          />
+          {/* Loading state */}
+          {loading && <LoadingState query={query} />}
 
-          {/* Detailed Retrieved Statutes Panel */}
-          <SourcesPanel
-            sources={result.sources}
-            onViewDocument={handleInspectDocument}
-          />
+          {/* Error state */}
+          {error && !loading && (
+            <ErrorState error={error} onRetry={handleRetry} />
+          )}
+
+          {/* Active Results Display */}
+          {!loading && result && (
+            <div className="space-y-6">
+              <AnswerCard
+                result={result}
+                onSelectSource={handleInspectDocument}
+                onSelectQuery={handleSubmit}
+              />
+
+              <EvidencePanel
+                sources={result.sources}
+                onSelectSource={handleInspectDocument}
+              />
+
+              <RetrievalTrace
+                stages={result.pipeline_stages}
+                processingTime={result.processing_time_seconds}
+                sourcesCount={result.sources?.length}
+              />
+
+              <SourcesPanel
+                sources={result.sources}
+                onViewDocument={handleInspectDocument}
+              />
+            </div>
+          )}
         </div>
       )}
 

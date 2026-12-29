@@ -5,7 +5,7 @@ const PIPELINE_STEPS = [
   { label: 'Hybrid Retrieval', desc: 'Searching vector index & BM25 sparse index...', icon: Database },
   { label: 'RRF Fusion', desc: 'Merging lexical and semantic ranks (k=60)...', icon: Layers },
   { label: 'Cross-Encoder Reranking', desc: 'Computing joint query-passage attention...', icon: Sparkles },
-  { label: 'Gemini Synthesis', desc: 'Formulating legal answer strictly from retrieved statutes...', icon: Cpu },
+  { label: 'Statutory Synthesis', desc: 'Formulating legal answer strictly from Gazette passages...', icon: Cpu },
 ];
 
 export default function LoadingState({ query }) {
@@ -29,30 +29,30 @@ export default function LoadingState({ query }) {
   }, []);
 
   return (
-    <div className="space-y-6 animate-fade-in" aria-live="polite" aria-busy="true">
+    <div className="space-y-5 animate-fade-in" aria-live="polite" aria-busy="true">
       {/* Query Echo Card */}
-      <div className="legal-card p-6 sm:p-7 border-[var(--navy-600)] shadow-xl">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-3">
-            <Loader2 className="h-5 w-5 animate-spin text-[var(--gold-400)]" />
-            <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[var(--gold-400)]">
+      <div className="legal-card p-5 sm:p-6 shadow-xl">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <Loader2 className="h-4.5 w-4.5 animate-spin text-[var(--gold-400)]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--gold-400)] font-code">
               Executing Grounded Legal Pipeline
             </span>
           </div>
-          <span className="flex items-center gap-1.5 font-mono text-sm text-[var(--gold-400)] font-semibold bg-[var(--gold-500)]/10 px-3 py-1 rounded-lg border border-[var(--gold-500)]/20">
-            <Clock className="h-4 w-4" />
+          <span className="flex items-center gap-1.5 font-code text-xs text-[var(--gold-400)] font-semibold bg-[var(--gold-500)]/10 px-2.5 py-1 rounded-lg border border-[var(--gold-500)]/20">
+            <Clock className="h-3.5 w-3.5" />
             {seconds}s elapsed
           </span>
         </div>
 
         {query && (
-          <p className="text-base sm:text-xl font-semibold text-[var(--text-primary)] italic mb-6">
+          <p className="text-sm sm:text-base font-medium text-white italic mb-5">
             "{query}"
           </p>
         )}
 
         {/* Step progress pills */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-5">
           {PIPELINE_STEPS.map((step, idx) => {
             const Icon = step.icon;
             const isCompleted = idx < activeStep;
@@ -61,19 +61,19 @@ export default function LoadingState({ query }) {
             return (
               <div
                 key={step.label}
-                className={`p-4 rounded-xl border transition-all ${
+                className={`p-3 rounded-xl border transition-all ${
                   isCurrent
-                    ? 'border-[var(--gold-400)] bg-[var(--gold-500)]/15 text-[var(--gold-400)] shadow-md'
+                    ? 'border-[var(--gold-400)] bg-[var(--gold-500)]/15 text-[var(--gold-300)] shadow-sm'
                     : isCompleted
-                    ? 'border-[var(--success)]/50 bg-[var(--navy-900)] text-[var(--success)]'
-                    : 'border-[var(--surface-border)] bg-[var(--navy-950)] text-[var(--text-muted)] opacity-60'
+                    ? 'border-emerald-500/40 bg-[var(--navy-900)] text-emerald-400'
+                    : 'border-[var(--surface-border)] bg-[var(--navy-950)] text-slate-500 opacity-60'
                 }`}
               >
-                <div className="flex items-center gap-2.5 mb-1.5">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="text-xs sm:text-sm font-bold leading-tight">{step.label}</span>
+                <div className="flex items-center gap-2 mb-1">
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-xs font-bold leading-tight">{step.label}</span>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                <p className="text-[11px] text-slate-400 leading-snug">
                   {step.desc}
                 </p>
               </div>
@@ -82,19 +82,19 @@ export default function LoadingState({ query }) {
         </div>
 
         {/* Skeleton Shimmer */}
-        <div className="space-y-3.5 pt-5 border-t border-[var(--surface-border)]">
-          <div className="h-5 w-3/4 shimmer" />
-          <div className="h-5 w-full shimmer" />
-          <div className="h-5 w-5/6 shimmer" />
-          <div className="h-5 w-2/3 shimmer" />
+        <div className="space-y-3 pt-4 border-t border-[var(--surface-border)]">
+          <div className="h-4 w-3/4 shimmer" />
+          <div className="h-4 w-full shimmer" />
+          <div className="h-4 w-5/6 shimmer" />
+          <div className="h-4 w-2/3 shimmer" />
         </div>
       </div>
 
       {/* Source Cards Skeleton */}
-      <div className="space-y-4">
-        <div className="h-5 w-56 shimmer mb-3" />
-        <div className="h-32 w-full shimmer" />
-        <div className="h-32 w-full shimmer" />
+      <div className="space-y-3">
+        <div className="h-4 w-48 shimmer" />
+        <div className="h-28 w-full shimmer" />
+        <div className="h-28 w-full shimmer" />
       </div>
     </div>
   );

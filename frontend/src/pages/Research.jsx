@@ -8,7 +8,6 @@ import {
   BookOpen,
   Play,
   Pause,
-  Box,
   Sliders,
   CheckCircle2,
   ShieldCheck,
@@ -189,19 +188,19 @@ export default function Research() {
   const SelectedIcon = selectedLayer.icon;
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 text-[var(--text-primary)] animate-fade-in">
+    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 text-[var(--text-primary)] animate-fade-in">
       
       {/* ─── Page Introduction ─────────────────────────────────────── */}
       <div className="mb-6 border-b border-[var(--surface-border)] pb-5">
         <div className="flex items-center gap-2 mb-1.5">
-          <span className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/10 border border-[var(--gold-500)]/20">
+          <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/12 border border-[var(--gold-500)]/20">
             Verified RAG Architecture
           </span>
-          <span className="text-xs text-[var(--text-muted)] font-mono">
+          <span className="text-xs text-[var(--text-muted)] font-code">
             Zero Hallucination Policy
           </span>
         </div>
-        <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
           How LegalRAG Verifies Answers
         </h1>
         <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 max-w-2xl leading-relaxed">
@@ -230,8 +229,8 @@ export default function Research() {
       <div className="mb-10 rounded-3xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] p-5 sm:p-7 shadow-xl">
         
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 border-b border-[var(--surface-border)]/60 pb-4">
-          <div className="flex items-center gap-2 text-xs font-mono text-[var(--gold-400)] font-bold">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 border-b border-[var(--surface-border)] pb-4">
+          <div className="flex items-center gap-2 text-xs font-code text-[var(--gold-400)] font-bold">
             <span className="flex h-2 w-2 rounded-full bg-[var(--gold-400)] animate-pulse" />
             <span>Pipeline Stage {selectedLayer.number} of 4: {selectedLayer.shortName}</span>
           </div>
@@ -277,7 +276,7 @@ export default function Research() {
                 setIsSimulating(!isSimulating);
                 if (!isSimulating) setActiveStep(0);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--navy-800)] text-[var(--gold-400)] hover:bg-[var(--navy-750)] border border-[var(--gold-400)]/30 text-xs font-bold transition-all cursor-pointer shrink-0 shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--navy-900)] text-[var(--gold-400)] hover:bg-[var(--surface-elevated)] border border-[var(--gold-400)]/30 text-xs font-bold transition-all cursor-pointer shrink-0 shadow-xs"
               title="Step-by-step pipeline execution walkthrough"
             >
               {isSimulating ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
@@ -289,7 +288,7 @@ export default function Research() {
         {/* ─── Visualization Display ──────────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           
-          {/* Left Canvas: 2D Flow (Default) or 3D Layered View */}
+          {/* Left Column: 2D Flow Diagram (Default) or 3D Layered View */}
           <div className="lg:col-span-7 min-w-0 w-full">
             {viewMode === 'flow' ? (
               /* 2D Connected Flow Diagram */
@@ -305,12 +304,12 @@ export default function Research() {
                         onClick={() => setSelectedLayerId(layer.id)}
                         className={`p-3.5 rounded-2xl cursor-pointer border transition-all duration-200 flex items-center justify-between ${
                           isSelected
-                            ? 'border-[var(--gold-400)] bg-[var(--navy-850)] ring-1 ring-[var(--gold-400)] shadow-md'
-                            : 'border-[var(--surface-border)] bg-[var(--surface-primary)] hover:border-slate-500 hover:bg-[var(--surface-elevated)]'
+                            ? 'border-[var(--gold-400)] bg-[var(--surface-elevated)] ring-1 ring-[var(--gold-400)]/60 shadow-md'
+                            : 'border-[var(--surface-border)] bg-[var(--surface-primary)] hover:border-slate-500 hover:bg-[var(--surface-secondary)]'
                         } ${isPulseActive ? 'ring-2 ring-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.35)]' : ''}`}
                       >
                         <div className="flex items-center gap-3">
-                          <div className={`flex h-9 w-9 items-center justify-center rounded-xl border font-mono text-xs font-bold ${
+                          <div className={`flex h-9 w-9 items-center justify-center rounded-xl border font-code text-xs font-bold ${
                             isSelected 
                               ? 'bg-[var(--gold-500)] text-[var(--navy-950)] border-[var(--gold-400)]' 
                               : 'bg-[var(--navy-950)] text-[var(--gold-400)] border-[var(--surface-border)]'
@@ -319,7 +318,7 @@ export default function Research() {
                           </div>
 
                           <div>
-                            <span className="text-[10px] font-mono text-[var(--gold-400)] font-bold block uppercase tracking-wider">
+                            <span className="text-[10px] font-code text-[var(--gold-400)] font-bold block uppercase tracking-wider">
                               Stage {layer.number}
                             </span>
                             <h3 className="text-xs sm:text-sm font-bold text-white">
@@ -329,7 +328,7 @@ export default function Research() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono text-slate-400 hidden sm:inline-block bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
+                          <span className="text-[10px] font-code text-slate-400 hidden sm:inline-block bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
                             {layer.shortName}
                           </span>
                           <span className={`text-xs font-semibold ${isSelected ? 'text-[var(--gold-400)]' : 'text-slate-500'}`}>
@@ -338,10 +337,10 @@ export default function Research() {
                         </div>
                       </div>
 
-                      {/* Connector Arrow */}
+                      {/* Connector Bar */}
                       {index < PIPELINE_STAGES.length - 1 && (
-                        <div className="h-2 flex items-center justify-center my-0.5 text-slate-600">
-                          <div className="w-0.5 h-2 bg-[var(--surface-border)]" />
+                        <div className="h-2.5 flex items-center justify-center my-0.5 text-slate-600">
+                          <div className="w-0.5 h-2.5 bg-[var(--surface-border)]" />
                         </div>
                       )}
                     </div>
@@ -380,7 +379,7 @@ export default function Research() {
                               <Icon className="h-4 w-4" />
                             </div>
                             <div>
-                              <span className="text-[10px] font-mono text-[var(--gold-400)] font-bold block">
+                              <span className="text-[10px] font-code text-[var(--gold-400)] font-bold block">
                                 Stage {layer.number}
                               </span>
                               <h3 className="text-xs sm:text-sm font-bold text-white">
@@ -410,7 +409,7 @@ export default function Research() {
                   {selectedLayer.title}
                 </h3>
               </div>
-              <span className="text-xs font-mono text-[var(--gold-400)] font-bold bg-[var(--gold-500)]/15 px-2 py-0.5 rounded border border-[var(--gold-500)]/30">
+              <span className="text-xs font-code text-[var(--gold-400)] font-bold bg-[var(--gold-500)]/15 px-2 py-0.5 rounded border border-[var(--gold-500)]/30">
                 Stage {selectedLayer.number}
               </span>
             </div>
@@ -423,7 +422,7 @@ export default function Research() {
             <div className="space-y-2">
               {selectedLayer.specs.map((item, idx) => (
                 <div key={idx} className="p-2.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs">
-                  <strong className="text-[var(--gold-300)] block font-semibold mb-0.5">
+                  <strong className="text-[var(--gold-300)] block font-semibold mb-0.5 font-code text-[11px]">
                     {item.label}
                   </strong>
                   <span className="text-slate-300 block leading-snug">
@@ -438,14 +437,14 @@ export default function Research() {
               <button
                 type="button"
                 onClick={() => setShowTechDetails(!showTechDetails)}
-                className="text-[11px] text-[var(--gold-400)] hover:underline flex items-center gap-1 cursor-pointer font-medium"
+                className="text-xs text-[var(--gold-400)] hover:underline flex items-center gap-1 cursor-pointer font-medium"
               >
                 <span>{showTechDetails ? 'Hide technical implementation' : 'View technical implementation'}</span>
                 {showTechDetails ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
               </button>
 
               {showTechDetails && (
-                <div className="mt-2 p-3 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-[11px] font-mono text-slate-300 leading-relaxed animate-fade-in">
+                <div className="mt-2 p-3 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-[11px] font-code text-slate-300 leading-relaxed animate-fade-in">
                   {selectedLayer.techDetails}
                 </div>
               )}
@@ -458,7 +457,7 @@ export default function Research() {
       <div className="border-t border-[var(--surface-border)] pt-8 mb-10">
         <div className="mb-5">
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--gold-400)]">
+            <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)]">
               Core Engineering Rationale
             </span>
           </div>
@@ -477,7 +476,7 @@ export default function Research() {
               className="p-5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/30 transition-all flex flex-col justify-between shadow-xs"
             >
               <div className="space-y-2.5">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-code font-semibold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
                   {item.tag}
                 </span>
                 
@@ -487,14 +486,14 @@ export default function Research() {
 
                 <div className="text-xs space-y-1.5 pt-1">
                   <div>
-                    <span className="font-semibold text-slate-400 block text-[11px] uppercase tracking-wider font-mono">
+                    <span className="font-semibold text-slate-400 block text-[10px] uppercase tracking-wider font-code">
                       What it does:
                     </span>
                     <p className="text-slate-300 leading-relaxed">{item.what}</p>
                   </div>
 
                   <div>
-                    <span className="font-semibold text-slate-400 block text-[11px] uppercase tracking-wider font-mono">
+                    <span className="font-semibold text-slate-400 block text-[10px] uppercase tracking-wider font-code">
                       Why it is used:
                     </span>
                     <p className="text-slate-300 leading-relaxed">{item.why}</p>
@@ -503,10 +502,10 @@ export default function Research() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-[var(--surface-border)]/60 text-xs">
-                <span className="text-[11px] font-mono text-[var(--gold-400)] font-semibold block mb-0.5">
+                <span className="text-[10px] font-code text-[var(--gold-400)] font-semibold block mb-0.5 uppercase tracking-wider">
                   User-facing benefit:
                 </span>
-                <p className="text-slate-300 font-medium leading-snug">
+                <p className="text-slate-200 font-medium leading-snug">
                   {item.benefit}
                 </p>
               </div>
@@ -520,7 +519,7 @@ export default function Research() {
         <button
           type="button"
           onClick={() => setShowArchitectureSpecs(!showArchitectureSpecs)}
-          className="w-full px-5 py-4 flex items-center justify-between hover:bg-[var(--navy-800)]/50 transition-colors text-left cursor-pointer"
+          className="w-full px-5 py-4 flex items-center justify-between hover:bg-[var(--surface-elevated)] transition-colors text-left cursor-pointer"
         >
           <div className="flex items-center gap-3">
             <Sliders className="h-5 w-5 text-[var(--gold-400)]" />
@@ -541,13 +540,13 @@ export default function Research() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {TECHNICAL_SPECS.map((group, idx) => (
                 <div key={idx} className="space-y-3">
-                  <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--gold-400)] border-b border-[var(--surface-border)] pb-1.5">
+                  <h4 className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] border-b border-[var(--surface-border)] pb-1.5">
                     {group.category}
                   </h4>
                   <div className="space-y-2 text-xs">
                     {group.items.map((spec, sIdx) => (
-                      <div key={sIdx} className="p-2 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)]">
-                        <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block font-semibold">
+                      <div key={sIdx} className="p-2.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)]">
+                        <span className="text-[10px] font-code text-slate-400 uppercase tracking-wider block font-semibold">
                           {spec.key}
                         </span>
                         <span className="text-slate-200 block mt-0.5 leading-snug">
@@ -576,7 +575,7 @@ export default function Research() {
 
         <Link
           to="/"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--gold-500)] hover:bg-[var(--gold-400)] text-[var(--navy-950)] font-bold text-xs sm:text-sm transition-all shrink-0 cursor-pointer shadow-sm"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[var(--gold-500)] to-[var(--gold-400)] text-[var(--navy-950)] font-bold text-xs sm:text-sm hover:brightness-105 transition-all shrink-0 cursor-pointer shadow-sm"
         >
           <span>Open Legal Workspace</span>
           <ArrowRight className="h-4 w-4" />

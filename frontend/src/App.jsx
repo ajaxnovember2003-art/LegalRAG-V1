@@ -64,6 +64,7 @@ export default function App() {
           onSelectQuery={handleSelectQuery}
           onClearHistory={clearHistory}
           onDeleteQuery={deleteHistoryItem}
+          activeQuery={activeQueryText}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
@@ -104,6 +105,7 @@ export default function App() {
                           }}
                           loading={loading}
                           initialQuery={activeQueryText}
+                          isCompact={true}
                         />
                       </section>
 

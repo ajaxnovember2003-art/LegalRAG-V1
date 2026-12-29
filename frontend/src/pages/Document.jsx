@@ -10,13 +10,11 @@ import {
   History, 
   Scale, 
   FileText, 
-  Layers,
   ExternalLink,
   ChevronRight,
   ChevronLeft,
   Filter,
   RefreshCw,
-  AlertCircle,
   X,
   ArrowRightLeft,
   Sparkles,
@@ -250,25 +248,25 @@ export default function Document({ onSelectQuery }) {
   }, [statutes]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 animate-fade-in text-[var(--text-primary)]">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 animate-fade-in text-[var(--text-primary)]">
       
       {/* ─── Compact Header ────────────────────────────────────────── */}
       <div className="mb-6 border-b border-[var(--surface-border)] pb-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/10 border border-[var(--gold-500)]/20">
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/12 border border-[var(--gold-500)]/20">
                 Official Gazette Corpus
               </span>
-              <span className="text-xs text-[var(--text-muted)] font-mono">
+              <span className="text-xs text-[var(--text-muted)] font-code">
                 {totalCatalogedCount}+ Indexed Sections
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Statutes Directory & Concordance
+              Statutes Directory & Historical Concordance
             </h1>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 max-w-2xl leading-relaxed">
-              Explore verified statutory provisions and authoritative transition mappings across the Bharatiya Nyaya Sanhita (BNS), BNSS, and BSA 2023.
+              Explore verified statutory provisions and transition mappings across Bharatiya Nyaya Sanhita (BNS), BNSS, and BSA 2023.
             </p>
           </div>
 
@@ -320,11 +318,11 @@ export default function Document({ onSelectQuery }) {
           )}
           <div className="flex items-center justify-between text-xs mb-1">
             <span className="font-bold text-[var(--gold-400)]">All Sanhitas</span>
-            <span className="font-mono text-[10px] text-slate-400 bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
+            <span className="font-code text-[10px] text-slate-400 bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
               All Acts
             </span>
           </div>
-          <p className="text-xs text-slate-200 font-semibold truncate">Comprehensive Corpus</p>
+          <p className="text-xs text-white font-semibold truncate">Comprehensive Corpus</p>
           <p className="text-[10px] text-[var(--text-muted)] mt-0.5 truncate">BNS • BNSS • BSA (2023)</p>
         </button>
 
@@ -350,7 +348,7 @@ export default function Document({ onSelectQuery }) {
               )}
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="font-bold text-[var(--gold-400)]">{act.short_name}</span>
-                <span className="font-mono text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
+                <span className="font-code text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 font-semibold">
                   {act.cataloged_sections_count} sections
                 </span>
               </div>
@@ -368,7 +366,7 @@ export default function Document({ onSelectQuery }) {
           <div className="space-y-3 mb-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-muted)]" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -377,8 +375,8 @@ export default function Document({ onSelectQuery }) {
                     setSearchQuery(e.target.value);
                     setActiveTopicFilter('');
                   }}
-                  placeholder="Search by section number (e.g. 103, 173, 2(28)), title, or keyword..."
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-white placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--gold-400)] focus:ring-1 focus:ring-[var(--gold-400)]/40 transition-all"
+                  placeholder="Search by section number (e.g. 103, 173, 2(28)), title, or legal keyword..."
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[var(--gold-400)] focus:ring-1 focus:ring-[var(--gold-400)]/30 transition-all"
                 />
                 {searchQuery ? (
                   <button
@@ -392,13 +390,13 @@ export default function Document({ onSelectQuery }) {
                     <X className="h-4 w-4" />
                   </button>
                 ) : (
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 border border-[var(--surface-border)] rounded px-1.5 py-0.5 hidden sm:inline-block">
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-code text-slate-500 border border-[var(--surface-border)] rounded px-1.5 py-0.5 hidden sm:inline-block">
                     /
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-mono text-[var(--text-muted)] shrink-0 self-end sm:self-auto">
+              <div className="flex items-center gap-2 text-xs font-code text-[var(--text-muted)] shrink-0 self-end sm:self-auto">
                 {isSearching && (
                   <span className="flex items-center gap-1.5 text-amber-400">
                     <RefreshCw className="h-3 w-3 animate-spin" />
@@ -422,7 +420,7 @@ export default function Document({ onSelectQuery }) {
 
             {/* Quick Topic Filter Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs select-none">
-              <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+              <span className="text-[10px] font-code text-[var(--text-muted)] uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
                 <Filter className="h-3 w-3" /> Quick filters:
               </span>
               {QUICK_TOPIC_FILTERS.map((topic, i) => {
@@ -456,10 +454,10 @@ export default function Document({ onSelectQuery }) {
               >
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-xs font-bold text-[var(--gold-400)] bg-[var(--gold-500)]/10 px-2 py-0.5 rounded border border-[var(--gold-500)]/20">
+                    <span className="font-code text-xs font-bold text-[var(--gold-400)] bg-[var(--gold-500)]/12 px-2 py-0.5 rounded border border-[var(--gold-500)]/20">
                       Section {sec.section_number}
                     </span>
-                    <span className="text-[10px] font-mono text-[var(--text-muted)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
+                    <span className="text-[10px] font-code text-[var(--text-muted)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
                       {sec.statute_short}
                     </span>
                   </div>
@@ -468,13 +466,13 @@ export default function Document({ onSelectQuery }) {
                     {sec.title}
                   </h3>
 
-                  <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed font-sans mb-3 text-slate-300/90">
+                  <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed font-sans mb-3">
                     "{sec.excerpt}"
                   </p>
                 </div>
 
                 <div className="pt-3 border-t border-[var(--surface-border)]/60 flex items-center justify-between text-xs">
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-[10px] font-code text-slate-400">
                     {sec.gazette_page || 'Official Gazette'}
                   </span>
                   
@@ -505,10 +503,10 @@ export default function Document({ onSelectQuery }) {
           </div>
 
           {sectionsData.sections.length === 0 && !isSearching && (
-            <div className="p-12 text-center rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-sm text-[var(--text-muted)] space-y-3">
+            <div className="p-12 text-center rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-[var(--text-muted)] space-y-3">
               <BookOpen className="h-8 w-8 mx-auto text-slate-500" />
-              <p className="text-slate-300 font-medium">No statutory sections match your current query.</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-slate-200 font-medium">No statutory sections match your current query.</p>
+              <p className="text-xs text-slate-400">
                 Try searching by a section number (e.g. 103, 173), general term (e.g. murder, theft, bail), or clear the search filter.
               </p>
               <button
@@ -540,13 +538,13 @@ export default function Document({ onSelectQuery }) {
           {/* Concordance Search and Category Filters */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
               <input
                 type="text"
                 value={concordanceSearch}
                 onChange={(e) => setConcordanceSearch(e.target.value)}
                 placeholder="Search IPC/CrPC or BNS section (e.g. 302, 103, 420)..."
-                className="w-full pl-9 pr-4 py-2 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-white placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--gold-400)]"
+                className="w-full pl-9 pr-8 py-2 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[var(--gold-400)]"
               />
               {concordanceSearch && (
                 <button
@@ -559,7 +557,7 @@ export default function Document({ onSelectQuery }) {
             </div>
 
             {/* Correspondence Type Filter Tabs */}
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs overflow-x-auto">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs overflow-x-auto">
               {[
                 { label: 'All Transitions', val: 'ALL' },
                 { label: 'Direct', val: 'DIRECT_CORRESPONDENCE' },
@@ -594,7 +592,7 @@ export default function Document({ onSelectQuery }) {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-[var(--surface-border)] pb-3">
                     <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                      <span className={`text-[10px] font-code font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
                         isDirect
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                           : isNew
@@ -603,7 +601,7 @@ export default function Document({ onSelectQuery }) {
                       }`}>
                         {map.correspondence_label}
                       </span>
-                      <span className="text-xs font-mono text-[var(--text-muted)]">
+                      <span className="text-xs font-code text-[var(--text-muted)]">
                         {map.new_statute} Transition
                       </span>
                     </div>
@@ -623,7 +621,7 @@ export default function Document({ onSelectQuery }) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
                     {/* New Law */}
                     <div className="p-3.5 rounded-xl bg-[var(--navy-950)] border border-[var(--gold-500)]/25">
-                      <span className="text-[10px] font-mono uppercase text-[var(--gold-400)] font-bold block mb-1">
+                      <span className="text-[10px] font-code uppercase text-[var(--gold-400)] font-bold block mb-1">
                         Enacted Law (2023)
                       </span>
                       <h4 className="text-sm font-bold text-white">
@@ -636,7 +634,7 @@ export default function Document({ onSelectQuery }) {
 
                     {/* Old Law */}
                     <div className="p-3.5 rounded-xl bg-[var(--navy-900)] border border-[var(--surface-border)]">
-                      <span className="text-[10px] font-mono uppercase text-slate-400 font-bold block mb-1">
+                      <span className="text-[10px] font-code uppercase text-slate-400 font-bold block mb-1">
                         Repealed Colonial Law
                       </span>
                       <h4 className="text-sm font-bold text-slate-200">
@@ -648,7 +646,7 @@ export default function Document({ onSelectQuery }) {
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-300 leading-relaxed font-sans bg-[var(--navy-950)]/60 p-3 rounded-lg border border-[var(--surface-border)]/50">
+                  <p className="text-xs text-slate-300 leading-relaxed font-sans bg-[var(--navy-950)]/70 p-3 rounded-lg border border-[var(--surface-border)]/50">
                     <strong className="text-[var(--gold-400)]">Substantive Analysis: </strong>
                     {map.notes}
                   </p>
@@ -657,7 +655,7 @@ export default function Document({ onSelectQuery }) {
             })}
 
             {filteredMappings.length === 0 && (
-              <div className="p-10 text-center rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-sm text-[var(--text-muted)] space-y-2">
+              <div className="p-10 text-center rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-[var(--text-muted)] space-y-2">
                 <History className="h-7 w-7 mx-auto text-slate-500" />
                 <p>No historical transition mappings match your search.</p>
                 <button
@@ -687,7 +685,7 @@ export default function Document({ onSelectQuery }) {
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--surface-border)] bg-[var(--surface-secondary)]">
               <div>
-                <span className="text-xs font-mono font-bold text-[var(--gold-400)]">
+                <span className="text-xs font-code font-bold text-[var(--gold-400)]">
                   {inspectSection.statute_short} • Section {inspectSection.section_number}
                 </span>
                 <h2 id="modal-section-title" className="text-lg font-bold text-white mt-0.5">
@@ -696,7 +694,7 @@ export default function Document({ onSelectQuery }) {
               </div>
               <button
                 onClick={() => setInspectSection(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[var(--navy-800)] cursor-pointer transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[var(--navy-900)] cursor-pointer transition-colors"
                 aria-label="Close modal"
               >
                 <X className="h-5 w-5" />
@@ -706,7 +704,7 @@ export default function Document({ onSelectQuery }) {
             {/* Modal Body */}
             <div className="p-6 overflow-y-auto space-y-4">
               {/* Metadata Bar */}
-              <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-[var(--text-muted)] bg-[var(--navy-950)] p-3 rounded-xl border border-[var(--surface-border)]">
+              <div className="flex flex-wrap items-center gap-3 text-xs font-code text-[var(--text-muted)] bg-[var(--navy-950)] p-3 rounded-xl border border-[var(--surface-border)]">
                 <span>Gazette Ref: {inspectSection.gazette_page || 'Official Gazette of India'}</span>
                 <span>•</span>
                 <span>Chunk ID: #{inspectSection.chunk_id ?? 'N/A'}</span>
@@ -733,12 +731,12 @@ export default function Document({ onSelectQuery }) {
               {/* Verbatim Statutory Excerpt */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-mono uppercase tracking-wider text-[var(--gold-400)] font-bold">
+                  <span className="text-xs font-code uppercase tracking-wider text-[var(--gold-400)] font-bold">
                     Official Gazette Statutory Text (Verbatim)
                   </span>
                   <button
                     onClick={() => handleCopyModalText(inspectSection.full_chunk_text || inspectSection.excerpt)}
-                    className="flex items-center gap-1 text-[11px] font-mono text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    className="flex items-center gap-1 text-[11px] font-code text-slate-400 hover:text-white transition-colors cursor-pointer"
                   >
                     {copiedModalText ? (
                       <>
@@ -754,7 +752,7 @@ export default function Document({ onSelectQuery }) {
                   </button>
                 </div>
                 
-                <div className="p-4 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs sm:text-sm text-slate-200 leading-relaxed font-mono whitespace-pre-wrap select-text">
+                <div className="p-4 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap select-text statutory-blockquote">
                   {inspectSection.full_chunk_text || inspectSection.excerpt}
                 </div>
               </div>
@@ -786,7 +784,7 @@ export default function Document({ onSelectQuery }) {
               <div className="flex items-center gap-2 self-end sm:self-auto">
                 <button
                   onClick={() => handleCopyCitation(inspectSection)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--navy-800)] text-xs text-slate-300 hover:text-white border border-[var(--surface-border)] cursor-pointer transition-colors"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] text-xs text-slate-300 hover:text-white border border-[var(--surface-border)] cursor-pointer transition-colors"
                 >
                   {copiedSection === inspectSection.section_number ? (
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -803,7 +801,7 @@ export default function Document({ onSelectQuery }) {
                     onSelectQuery && onSelectQuery(q);
                     navigate('/');
                   }}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--gold-500)] text-[var(--navy-950)] text-xs font-bold hover:bg-[var(--gold-400)] cursor-pointer transition-all shadow-xs"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[var(--gold-500)] to-[var(--gold-400)] text-[var(--navy-950)] text-xs font-bold hover:brightness-105 cursor-pointer transition-all shadow-xs"
                 >
                   <span>Research in Workspace</span>
                   <ArrowRight className="h-3.5 w-3.5" />
