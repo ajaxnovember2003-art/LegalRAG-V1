@@ -1,4 +1,5 @@
 """Run from the project root, after building the index: python -m unittest discover tests"""
+import re
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -185,6 +186,43 @@ class GeminiFailure(unittest.TestCase):
         generator.client = MagicMock()
         generator.client.models.generate_content.return_value.text = "Answer"
         self.assertEqual(generator.generate("q", MURDER), ("Answer", False))
+
+
+class SectionText(unittest.TestCase):
+    def text(self, code, number):
+        return statute_service.get_section_detail(code, number)["section_text"]
+
+    def test_text_starts_and_ends_with_the_section(self):
+        for code, number, ending in [
+            ("bns-2023", "103", "and shall also be liable to fine."),   # not the heading of 104
+            ("bns-2023", "61", "with fine or with both."),              # not "Of attempt"
+            ("bns-2023", "358", "with regard to the effect of the repeal."),  # last section, no website footer
+            ("bnss-2023", "173", "may make an application to the Magistrate."),  # spans several passages
+            ("bsa-2023", "62", "section 63."),                           # its own words, not the next number
+        ]:
+            text = self.text(code, number)
+            self.assertTrue(text.startswith(f"{number}."), (code, number))
+            self.assertTrue(text.endswith(ending), (code, number, text[-80:]))
+
+    def test_every_section_has_clean_text(self):
+        for code, sections in statute_service.sections_by_statute.items():
+            for s in sections:
+                text = s["section_text"]
+                self.assertTrue(text.startswith(f"{s['section_number']}."), (code, s["section_number"]))
+                self.assertNotIn("GAZETTE OF INDIA EXTRAORDINARY", text)
+                self.assertNotIn("_____", text)
+                long = re.findall(r"[^.]{90,}\.", text)
+                self.assertEqual(len(long), len(set(long)), (code, s["section_number"]))
+        for code in ("bnss-2023", "bsa-2023"):
+            last = statute_service.sections_by_statute[code][-1]["section_text"]
+            self.assertNotRegex(last, r"THE\s*(FIRST\s*)?SCHEDULE")
+
+    def test_missing_next_section_is_flagged(self):
+        flagged = {
+            code: sum(s["may_include_next"] for s in sections)
+            for code, sections in statute_service.sections_by_statute.items()
+        }
+        self.assertEqual(flagged, {"bns-2023": 0, "bnss-2023": 46, "bsa-2023": 16})
 
 
 if __name__ == "__main__":

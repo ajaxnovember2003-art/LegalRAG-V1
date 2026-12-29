@@ -777,7 +777,7 @@ export default function Document({ onSelectQuery }) {
                     Statutory Text From Source PDF
                   </span>
                   <button
-                    onClick={() => handleCopyModalText(inspectSection.full_chunk_text || inspectSection.excerpt)}
+                    onClick={() => handleCopyModalText(inspectSection.section_text)}
                     className="flex items-center gap-1 text-xs font-code text-slate-400 hover:text-white transition-colors cursor-pointer"
                   >
                     {copiedModalText ? (
@@ -795,8 +795,11 @@ export default function Document({ onSelectQuery }) {
                 </div>
                 
                 <div className="p-4 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap select-text statutory-blockquote">
-                  {inspectSection.full_chunk_text || inspectSection.excerpt}
+                  {inspectSection.section_text}
                 </div>
+                {inspectSection.may_include_next && (
+                  <p className="mt-2 text-xs text-amber-300">This extract may run into the next section.</p>
+                )}
               </div>
             </div>
 

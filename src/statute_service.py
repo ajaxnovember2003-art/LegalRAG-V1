@@ -8,6 +8,7 @@ and the enacted 2023 Sanhitas (BNS, BNSS, BSA).
 
 import json
 import re
+from functools import reduce
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -285,6 +286,25 @@ HISTORICAL_MAPPINGS = [
 ]
 
 
+# Page headers and ruled lines that the PDFs print in the middle of the text.
+PAGE_FURNITURE = re.compile(
+    r"(?:Sec\. 1\]\s*|\d+\s+)?THE GAZETTE OF INDIA EXTRAORDINARY\s*(?:\[Part II\s*—|\d+)?|_{5,}"
+)
+AFTER_LAST_SECTION = re.compile(r"THE\s*(?:FIRST\s*)?SCHEDULE|—{4,}")
+
+
+def clean_passage(text: str) -> str:
+    return re.sub(r"\s+", " ", PAGE_FURNITURE.sub(" ", text)).strip()
+
+
+def join_passages(first: str, second: str) -> str:
+    """Join consecutive passages, dropping the sentences they repeat."""
+    for size in range(min(len(first), len(second)), 3, -1):
+        if first.endswith(second[:size]):
+            return first + second[size:]
+    return f"{first} {second}"
+
+
 # BNS2023.pdf places Section 1 in the same chunk as the end of the IPC comparison table.
 SECTION_1_START = "1. (1) This Act may be called"
 
@@ -399,9 +419,40 @@ class StatuteService:
                 self.sections_by_statute[code].sort(
                     key=lambda s: int(re.sub(r"\D", "", s["section_number"]) or 0)
                 )
+                self._add_section_text(code, chunks, spec["total_enacted_sections"])
 
             except Exception as e:
                 print(f"[StatuteService] Error parsing {chunk_file_path}: {e}")
+
+    def _add_section_text(self, code: str, chunks: List[Dict[str, Any]], total: int):
+        """Cut each section's full text out of the overlapping passages."""
+        passages = {c["chunk_id"]: c["text"] for c in chunks}
+        sections = self.sections_by_statute[code]
+        listed = {int(s["section_number"]) for s in sections}
+
+        for section, following in zip(sections, [*sections[1:], None]):
+            number = int(section["section_number"])
+            last_chunk = following["chunk_id"] if following else max(passages)
+            # Join before cutting: a cut passage no longer contains the whole overlap.
+            text = reduce(join_passages, (passages[i] for i in range(section["chunk_id"], last_chunk + 1)))
+            text = text[text.index(section["excerpt"].removesuffix("…")):]
+            if following:
+                text = text[:text.index(following["excerpt"].removesuffix("…")[:80], 1)]
+            elif end := AFTER_LAST_SECTION.search(text):
+                text = text[:end.start()]
+            text = clean_passage(text)
+
+            if following:
+                # "…section 63." can be a section's own last words.
+                text = re.sub(rf"(?<!section)\s{following['section_number']}\.$", "", text)
+                if code == "bns-2023":
+                    heading = _bns_heading(text)
+                    if heading and text.rstrip(".").endswith(heading):
+                        text = text[:text.rindex(heading)]
+                    text = re.sub(r"(?<=[.”\"’)])[^.”\"’)]*$", "", text).strip()
+
+            section["section_text"] = text
+            section["may_include_next"] = number < total and number + 1 not in listed
 
     def get_statutes_summary(self) -> List[Dict[str, Any]]:
         """Return high-level summary of all 3 statutes with cataloged section counts."""
