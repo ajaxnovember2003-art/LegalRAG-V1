@@ -7,7 +7,7 @@ and claim grounding.
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from src.query_understanding import analyze_legal_query, QueryAnalysis
 
 
@@ -53,10 +53,10 @@ def get_statute_info(filename: str) -> Dict[str, str]:
     if filename in STATUTE_CANONICAL:
         return STATUTE_CANONICAL[filename]
     lower = (filename or "").lower()
-    if "bns" in lower:
-        return STATUTE_CANONICAL["BNS2023.pdf"]
     if "bnss" in lower or "suraksha" in lower:
         return STATUTE_CANONICAL["250884_2_english_01042024.pdf"]
+    if "bns" in lower:
+        return STATUTE_CANONICAL["BNS2023.pdf"]
     if "bsa" in lower or "sakshya" in lower:
         return STATUTE_CANONICAL["250882_english_01042024_0.pdf"]
     return {
@@ -69,46 +69,156 @@ def get_statute_info(filename: str) -> Dict[str, str]:
     }
 
 
+ACT_PATTERNS = {
+    "BNSS": r"BNSS|Bharatiya Nagarik Suraksha Sanhita",
+    "BNS": r"BNS|Bharatiya Nyaya Sanhita",
+    "BSA": r"BSA|Bharatiya Sakshya Adhiniyam",
+    "IPC": r"IPC|Indian Penal Code",
+    "CRPC": r"Cr\.?P\.?C|Code of Criminal Procedure|Criminal Procedure Code",
+    "IEA": r"IEA|(?:Indian )?Evidence Act",
+}
+REPEALED_ACTS = {"IPC", "CRPC", "IEA"}
+
+_ACT = "|".join(ACT_PATTERNS.values())
+_NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\([0-9A-Z]+\))*"
+CITATION_RE = re.compile(
+    rf"(?:\b(?P<before>{_ACT})(?:,?\s*(?:1860|1872|1973|2023))?[\s:(*]+)?"
+    rf"\b(?:Sections\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
+    rf"|(?:Section|Sec\.)\s+(?P<one>{_NUM}))"
+    rf"(?:[\s,*]*(?:(?:of|under|in)\s+)?(?:the\s+)?(?:(?:repealed|old|erstwhile)\s+)?(?P<after>{_ACT})\b)?",
+    re.IGNORECASE,
+)
+
+
+def _act_code(name: Optional[str]) -> Optional[str]:
+    for code, pattern in ACT_PATTERNS.items():
+        if name and re.fullmatch(pattern, name, re.IGNORECASE):
+            return code
+    return None
+
+
+def _chunk_act(chunk: Dict[str, Any]) -> str:
+    return get_statute_info(chunk.get("source", ""))["code"].split("-")[0].upper()
+
+
+def _all_citations(text: str) -> set:
+    """Every (act, section) reference in the text; act is None when it is not named."""
+    found = set()
+    for m in CITATION_RE.finditer(text or ""):
+        act = _act_code(m.group("after") or m.group("before"))
+        numbers = re.sub(r"\([^)]*\)", "", m.group("many") or m.group("one"))
+        for num in re.findall(r"\d+[A-Z]?", numbers, re.IGNORECASE):
+            found.add((act, num.upper()))
+    for num in re.findall(r"(?:^|\n)\s*([0-9]{1,3})\.\s*\(", text or ""):
+        found.add((None, num))
+    return found
+
+
+def extract_citations(text: str) -> List[Tuple[Optional[str], str]]:
+    """
+    Sections of the 2023 Acts cited in the text, as (act, section).
+    Repealed-act sections are left out: the corpus cannot confirm or refute them.
+    """
+    found = _all_citations(text)
+    named = {num for act, num in found if act}
+    kept = {
+        (act, num) for act, num in found
+        if act not in REPEALED_ACTS
+        and (act or (num.isdigit() and num not in named))
+    }
+    return sorted(kept, key=lambda c: (int(re.sub(r"\D", "", c[1])), c[1], c[0] or ""))
+
+
 def extract_section_numbers(text: str) -> List[str]:
     """Extract referenced statutory section numbers from generated text."""
-    if not text:
-        return []
-    matches = re.findall(
-        r"(?:Section|Sec\.|Sections)\s+([0-9]{1,4}(?:\([0-9a-zA-Z]+\))*[A-Z]?)",
-        text,
-        re.IGNORECASE,
-    )
-    header_matches = re.findall(
-        r"(?:^|\n)\s*([0-9]{1,4}[A-Z]?)\.\s*\(",
-        text,
-    )
-    combined = set()
-    for m in matches:
-        base = re.sub(r"\(.*?\)", "", m).strip()
-        if base.isdigit() and 1 <= int(base) <= 600:
-            combined.add(base)
-    for m in header_matches:
-        base = re.sub(r"\D", "", m).strip()
-        if base and 1 <= int(base) <= 600:
-            combined.add(base)
-    return sorted(list(combined), key=lambda x: int(re.sub(r"\D", "", x) or 0))
+    return list(dict.fromkeys(num for _, num in extract_citations(text)))
 
 
-def find_section_in_chunks(section_num: str, chunks: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Search chunks for evidence containing the specific section number."""
-    sec_pattern = re.compile(
-        rf"(?:Section|Sec\.)\s+{re.escape(section_num)}\b|(?:\b|^){re.escape(section_num)}\.\s*\(",
-        re.IGNORECASE,
+def _named_with_repealed_act(section_num: str, answer: str) -> bool:
+    """True when a line cites this section without an Act but names a repealed Act."""
+    repealed = "|".join(ACT_PATTERNS[a] for a in sorted(REPEALED_ACTS))
+    return any(
+        (None, section_num) in _all_citations(line)
+        and re.search(rf"\b(?:{repealed})\b", line, re.IGNORECASE)
+        for line in answer.splitlines()
     )
+
+
+def find_section_in_chunks(
+    section_num: str,
+    chunks: List[Dict[str, Any]],
+    act: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Find evidence for a section: in the Act's own chunks, or where another Act names it."""
+    all_chunks = chunks
+    chunks = [c for c in chunks if act in (None, _chunk_act(c))]
     for chunk in chunks:
-        chunk_text = chunk.get("text", "")
-        # Also check operative_sections metadata if populated
-        op_secs = chunk.get("operative_sections", [])
-        if section_num in op_secs:
+        if section_num in chunk.get("operative_sections", []):
             return chunk
-        if sec_pattern.search(chunk_text):
+    header = re.compile(rf"(?<![\d.])(?<!section ){re.escape(section_num)}\.\s*[(A-Z]")
+    for chunk in chunks:
+        text = chunk.get("text", "")
+        refs = _all_citations(text)
+        if (None, section_num) in refs or (_chunk_act(chunk), section_num) in refs or header.search(text):
             return chunk
+    if act:
+        for chunk in all_chunks:
+            if (act, section_num) in _all_citations(chunk.get("text", "")):
+                return chunk
     return None
+
+
+NUMBER_WORDS = {
+    "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+    "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    "twelve": "12", "fourteen": "14", "fifteen": "15", "twenty": "20",
+    "thirty": "30", "sixty": "60", "ninety": "90", "hundred": "100",
+    "thousand": "1000",
+}
+
+
+def _figures(text: str) -> set:
+    """Numbers (digits or words) and punishment terms stated in a passage."""
+    text = text.lower().replace(",", "")
+    for word, digit in NUMBER_WORDS.items():
+        text = re.sub(rf"\b{word}\b", digit, text)
+    found = set(re.findall(r"\b\d+\b", text))
+    for term in ("death", "imprisonment for life", "life imprisonment",
+                 "community service", "fine"):
+        if re.search(rf"\b{term}\b", text):
+            found.add("imprisonment for life" if term == "life imprisonment" else term)
+    return found
+
+
+def unmatched_figures(
+    section_num: str,
+    answer: str,
+    chunks: List[Dict[str, Any]],
+    act: Optional[str] = None,
+) -> List[str]:
+    """
+    Figures claimed alongside a section that the Act's retrieved text never states.
+    A lexical check only: it cannot confirm that a claim is correct.
+    """
+    # Whole Act, not one chunk: long sections run on into chunks that never repeat their number.
+    evidence = set()
+    for chunk in chunks:
+        if act in (None, _chunk_act(chunk)):
+            evidence |= _figures(chunk.get("text", ""))
+
+    # Hypothetical examples invent their own numbers.
+    answer = re.sub(r"(?ims)^#+\s*ILLUSTRATIVE EXAMPLES.*?(?=^#{1,3}\s|\Z)", "", answer)
+    missing = set()
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])|\n+", answer):
+        if not {(act, section_num), (None, section_num)} & _all_citations(sentence):
+            continue
+        claim = re.sub(
+            r"^\W*\d+\.\s|\b(?:Pages?|Chunks?(?: Identifiers?)?|Exceptions?|Explanations?|Illustrations?)[\s#:*]*"
+            r"\d+(?:\s*(?:,|and|&|[-–])\s*\d+)*|\b(?:1860|1872|1973|2023|2024)\b",
+            " ", CITATION_RE.sub(" ", sentence), flags=re.IGNORECASE,
+        )
+        missing |= _figures(claim) - evidence
+    return sorted(missing)
 
 
 def generate_follow_up_questions(
@@ -174,14 +284,21 @@ def verify_answer(
     """
     q_analysis = analyze_legal_query(question)
 
+    # Only the summary decides this: a full answer may still note one gap further down.
+    parts = re.split(r"(?m)^#+\s", answer)
+    summary = next((p for p in parts if p.strip()), "").lower()
     is_abstention = (
-        "insufficient evidence" in answer.lower()
-        or "does not contain enough evidence" in answer.lower()
-        or "not supported by the supplied" in answer.lower()
+        "insufficient evidence" in summary
+        or "does not contain enough evidence" in summary
+        or "not supported by the supplied" in summary
     )
 
     # 1. Identify all cited section numbers in the generated answer
-    cited_sections = extract_section_numbers(answer)
+    cited = [
+        (act, sec) for act, sec in extract_citations(answer)
+        if act or find_section_in_chunks(sec, context_chunks) or not _named_with_repealed_act(sec, answer)
+    ]
+    cited_sections = [num for _, num in cited]
 
     # 2. Check each cited section against the context chunks
     citations = []
@@ -190,11 +307,13 @@ def verify_answer(
     has_toc_in_context = any(c.get("is_toc", False) for c in context_chunks)
     has_operative_in_context = any(not c.get("is_toc", False) for c in context_chunks)
 
-    for sec in cited_sections:
-        matching_chunk = find_section_in_chunks(sec, context_chunks)
+    mismatched_sections = []
+
+    for act, sec in cited:
+        matching_chunk = find_section_in_chunks(sec, context_chunks, act)
         if matching_chunk:
             supported_sections_count += 1
-            meta = get_statute_info(matching_chunk.get("source", ""))
+            meta = get_statute_info(act or matching_chunk.get("source", ""))
             statute_codes_seen.add(meta["short_name"])
 
             page_start = matching_chunk.get("page_start", matching_chunk.get("page"))
@@ -215,25 +334,31 @@ def verify_answer(
                 "gazette_page": page_str,
                 "chunk_id": matching_chunk.get("chunk_id"),
                 "status": VERIFIED_STATUTORY_TEXT if not matching_chunk.get("is_toc") else PARTIALLY_SUPPORTED,
-                "status_label": "Verified against retrieved statutory text" if not matching_chunk.get("is_toc") else "Found in Index/Concordance Table",
+                "status_label": "Section found in sources" if not matching_chunk.get("is_toc") else "Found in Index/Concordance Table",
                 "evidence_snippet": (matching_chunk.get("text", "")[:350] + "…")
                 if len(matching_chunk.get("text", "")) > 350
                 else matching_chunk.get("text", ""),
                 "rerank_score": matching_chunk.get("rerank_score"),
             })
+            missing = unmatched_figures(sec, answer, context_chunks, act)
+            if missing:
+                mismatched_sections.append(sec)
+                citations[-1]["status"] = PARTIALLY_SUPPORTED
+                citations[-1]["status_label"] = f"Check claim: {', '.join(missing)} not in source"
         else:
+            meta = get_statute_info(act) if act else {}
             citations.append({
                 "section": f"Section {sec}",
                 "section_num": sec,
-                "statute_code": "unknown",
-                "statute_name": "Indian Statutory Law",
-                "statute_short": "Statute",
+                "statute_code": meta.get("code", "unknown"),
+                "statute_name": meta.get("full_name", "Indian Statutory Law"),
+                "statute_short": meta.get("short_name", "Statute"),
                 "source_file": None,
                 "gazette_page": "N/A",
                 "chunk_id": None,
-                "status": PARTIALLY_SUPPORTED,
-                "status_label": "Mentioned in Analysis — Broadly Grounded",
-                "evidence_snippet": "Section cited in legal synthesis; verify in full statutory directory.",
+                "status": UNSUPPORTED_CORPUS,
+                "status_label": "Not found in retrieved sources",
+                "evidence_snippet": "No retrieved passage contains this section.",
                 "rerank_score": None,
             })
 
@@ -324,11 +449,7 @@ def verify_answer(
     target_act = q_analysis.target_act
     act_consistent = True
     if target_act:
-        act_consistent = any(
-            target_act.lower() in (c.get("statute_short") or "").lower() or
-            target_act.lower() in (c.get("source") or "").lower()
-            for c in context_chunks
-        )
+        act_consistent = any(_chunk_act(c) == target_act for c in context_chunks)
 
     # Compute Overall Verification Status
     if is_abstention:
@@ -340,12 +461,15 @@ def verify_answer(
     elif not act_consistent:
         overall_status = CONFLICTING_EVIDENCE
         overall_label = f"Act Mismatch: Requested {target_act}, evidence contains different statute"
-    elif supported_sections_count > 0 and supported_sections_count == len(cited_sections) and has_operative_in_context:
+    elif supported_sections_count < len(cited_sections):
+        overall_status = UNSUPPORTED_CORPUS
+        overall_label = f"{len(cited_sections) - supported_sections_count} cited section(s) not found in sources"
+    elif mismatched_sections:
+        overall_status = PARTIALLY_SUPPORTED
+        overall_label = "Some claimed figures are not in the source text"
+    elif supported_sections_count > 0 and has_operative_in_context:
         overall_status = VERIFIED_STATUTORY_TEXT
-        overall_label = "Verified against retrieved statutory text"
-    elif supported_sections_count > 0:
-        overall_status = CLAIM_SUPPORTED
-        overall_label = f"{supported_sections_count}/{len(cited_sections)} Citations Directly Matched"
+        overall_label = "Cited sections found; claims not verified"
     elif len(context_chunks) > 0 and len(cited_sections) == 0:
         overall_status = PARTIALLY_SUPPORTED
         overall_label = "Evidence Retrieved & Analyzed"
@@ -368,7 +492,7 @@ def verify_answer(
         {
             "id": "section_existence",
             "name": "Section Identity & Text Confirmation",
-            "passed": supported_sections_count > 0 or len(cited_sections) == 0,
+            "passed": supported_sections_count == len(cited_sections),
             "detail": (
                 f"{supported_sections_count} of {len(cited_sections)} cited sections confirmed in official gazette chunks."
                 if cited_sections

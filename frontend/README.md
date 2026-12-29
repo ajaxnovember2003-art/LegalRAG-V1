@@ -15,7 +15,7 @@ Built with **React 19**, **Vite 8**, **Tailwind CSS v4**, **React Router v7**, *
   2. *RRF Fusion* (Reciprocal Rank Fusion, $k=60$)
   3. *Cross-Encoder Reranking* (`ms-marco-MiniLM-L-6-v2`)
   4. *Context Expansion* (Window $\pm 1$)
-  5. *Gemini LLM Generation* (`gemini-3.6-flash`)
+  5. *Gemini LLM Generation* (`gemini-3.5-flash-lite`)
 - **Document & Passage Inspector**: Modal dialog to inspect full statutory passages, search within excerpts, and copy citations.
 - **Technical Viva Dossier**: Dedicated `/research` page with technical justifications (Hybrid vs Dense, RRF vs Weighted Sum, Cross-Encoder vs Bi-Encoder).
 - **Statutory Knowledge Base**: Dedicated `/statutes` page summarizing BNS, BNSS, and BSA codifications and sample queries.

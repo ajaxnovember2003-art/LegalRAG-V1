@@ -149,12 +149,12 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
     # 1. Detect Explicit (Section, Act) Pairs e.g. "Section 302 of IPC", "Section 103 of BNS"
     ENACTMENT_YEARS = {"2023", "1860", "1973", "1872", "2024"}
     explicit_pairs = {}
-    pair_matches1 = re.findall(r'(?:section|sec\.?|s\.)\s*(\d+[A-Z]?)\s*(?:of\s+)?(bns|bnss|bsa|ipc|crpc|iea)\b', query_lower)
+    pair_matches1 = re.findall(r'(?:section|sec\.?|s\.)\s*(\d+(?:[a-z]\b)?)\s*(?:of\s+)?(bns|bnss|bsa|ipc|crpc|iea)\b', query_lower)
     for s_num, a_name in pair_matches1:
         if s_num not in ENACTMENT_YEARS:
             explicit_pairs[a_name.upper()] = s_num.upper()
 
-    pair_matches2 = re.findall(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(?:section|sec\.?|s\.)?\s*(\d+[A-Z]?)\b', query_lower)
+    pair_matches2 = re.findall(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(?:section|sec\.?|s\.)?\s*(\d+(?:[a-z]\b)?)\b', query_lower)
     for a_name, s_num in pair_matches2:
         if s_num and s_num not in ENACTMENT_YEARS:
             explicit_pairs[a_name.upper()] = s_num.upper()
@@ -225,7 +225,7 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
 
     # 2. Extract Section Reference (if not already bound via explicit_pairs)
     if not target_section:
-        sec_match = re.search(r'\b(?:section|sec\.?|s\.)\s*(\d+[A-Z]?)(?:\s*\(([0-9a-z]+)\))?', query_lower)
+        sec_match = re.search(r'\b(?:section|sec\.?|s\.)\s*(\d+(?:[a-z]\b)?)(?:\s*\(([0-9a-z]+)\))?', query_lower)
         if sec_match and sec_match.group(1) not in ENACTMENT_YEARS:
             target_section = sec_match.group(1).upper()
             if any(prefix in query_lower for prefix in ["explain section", "what is section", "section ", "under section", "provision of section", "detail"]):
@@ -233,7 +233,7 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
                     intent = "EXACT_SECTION"
                 is_exact_section = True
         else:
-            bare_match = re.search(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(\d+[A-Z]?)\b', query_lower)
+            bare_match = re.search(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(\d+(?:[a-z]\b)?)\b', query_lower)
             if bare_match and bare_match.group(2) not in ENACTMENT_YEARS:
                 target_section = bare_match.group(2).upper()
                 is_exact_section = True
@@ -304,6 +304,10 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
                         s_num = syn.replace("section ", "").split()[0].upper()
                         target_section = s_num
                         break
+
+    # The Act never says "zero FIR", so search alone misses the section that governs FIRs.
+    if (target_act, target_section) == (ACT_BNSS, "173") and re.search(r"\bfirs?\b", query_lower):
+        is_exact_section = True
 
     # 6. Resolve Target File & Act Name
     target_source_file = SOURCE_MAP.get(target_act)

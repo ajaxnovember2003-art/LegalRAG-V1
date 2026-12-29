@@ -8,6 +8,11 @@ except ImportError:
     pass
 
 from google import genai
+from google.genai import types
+
+# The browser gives up after 120 s, so stop early enough to return the fallback.
+CALL_TIMEOUT_SECONDS = 40
+TOTAL_BUDGET_SECONDS = 50
 
 
 class AnswerGenerator:
@@ -21,12 +26,16 @@ class AnswerGenerator:
             )
 
         self.client = genai.Client(
-            api_key=api_key
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=CALL_TIMEOUT_SECONDS * 1000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
 
         # Primary and fallback model hierarchy
-        self.preferred_model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-        self.fallback_models = [self.preferred_model, "gemini-3.5-flash", "gemini-2.5-flash"]
+        self.preferred_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        self.fallback_models = [self.preferred_model, "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]
         # Deduplicate while preserving order
         self.models_to_try = []
         for m in self.fallback_models:
@@ -81,6 +90,7 @@ CORE COMPLIANCE RULES:
 4. Distinguish clearly between exact statutory quotations and explanatory legal interpretation.
 5. Distinguish current law (BNS/BNSS/BSA in force from 1 July 2024) from repealed law (IPC/CrPC/IEA).
 6. You are an automated informational tool, not a legal advisor.
+7. Users may use popular names the statutory text never uses. "Zero FIR" means information about a cognizable offence given at any police station "irrespective of the area where the offence is committed". If the evidence contains the provision itself, explain it; a missing popular name alone is not insufficient evidence.
 
 REQUIRED OUTPUT STRUCTURE (Use these markdown headers):
 
@@ -116,81 +126,25 @@ OFFICIAL DOCUMENT EVIDENCE:
 
 Synthesize your response strictly adhering to the specified structure:"""
 
-    def _generate_extractive_fallback(self, question, results):
-        """
-        Deterministic, zero-crash extractive fallback synthesized directly
-        from the official retrieved Gazette chunks if upstream API is unavailable.
-        """
+    def _generate_extractive_fallback(self, results):
+        """Raw retrieved passages, labelled as unanalysed, for when Gemini is unavailable."""
         if not results:
-            return (
-                "### ANSWER SUMMARY\n"
-                "INSUFFICIENT EVIDENCE: No relevant statutory passages were retrieved from the indexed Gazette corpus.\n\n"
-                "### STATUTORY PROVISIONS (LAW SAYS)\n"
-                "No statutory provisions could be verified for this inquiry.\n\n"
-                "### LIMITATIONS & UNCERTAINTIES\n"
-                "The indexed statutory database does not contain provisions addressing this inquiry."
-            )
+            return "### ANSWER SUMMARY\nThe AI model could not be reached and no statutory passages were retrieved."
 
-        top_chunks = results[:3]
-        primary = top_chunks[0]
-        source_name = primary.get("source", "Official Gazette")
-        page_info = f"Page {primary.get('page_start', primary.get('page'))}"
-
-        provisions_blocks = []
-        citations_blocks = []
-        elements_blocks = []
-
-        for idx, c in enumerate(top_chunks, 1):
-            src = c.get("source", "Official Gazette")
-            pg = f"Page {c.get('page_start', c.get('page'))}"
-            cid = c.get('chunk_id')
-            c_text = c.get('text', '').strip()
-            
-            provisions_blocks.append(f"**Statutory Provision Excerpt {idx} ({src}, {pg}, Chunk #{cid}):**\n> \"{c_text}\"")
-            citations_blocks.append(f"* **{src}:** Gazette Location: {pg}, Chunk #{cid}")
-            elements_blocks.append(f"* Excerpt #{idx} (Chunk #{cid}) details statutory definitions, mandates, and explanations in force from 1 July 2024.")
-
-        provisions_text = "\n\n".join(provisions_blocks)
-        citations_text = "\n".join(citations_blocks)
-        elements_text = "\n".join(elements_blocks)
-
-        return f"""### ANSWER SUMMARY
-According to official Gazette records ({source_name}, {page_info}), the statutory text provides direct codification relevant to: "{question}". The operative provisions establish explicit legal definitions, statutory mandates, and offence elements reproduced below. *(Synthesized in High-Fidelity Extractive Mode from verified Gazette chunks)*.
-
----
-
-### STATUTORY PROVISIONS (LAW SAYS)
-
-{provisions_text}
-
----
-
-### LEGAL ANALYSIS & ELEMENTS
-
-Based directly on the official statutory language retrieved from the Official Gazette:
-{elements_text}
-* Every provision shown is extracted verbatim from the enacted 2023 Sanhitas.
-
----
-
-### EXCEPTIONS & QUALIFICATIONS
-
-Any exceptions, provisos, or qualifications to these provisions are governed by the statutory context and adjacent sections of the applicable Sanhita.
-
----
-
-### LIMITATIONS & UNCERTAINTIES
-
-* **Upstream LLM Service Advisory:** This response was synthesized in high-precision extractive statutory mode directly from verified Official Gazette records. All quotations and provisions are authentic and un-hallucinated.
-
----
-
-### SOURCES & CITATIONS
-
-{citations_text}
-"""
+        passages = "\n\n".join(
+            f"{c.get('source')}, page {c.get('page_start', c.get('page'))}, chunk {c.get('chunk_id')}:\n"
+            f"\"{c.get('text', '').strip()}\""
+            for c in results[:3]
+        )
+        return (
+            "### ANSWER SUMMARY\n"
+            "The AI model could not be reached, so this question has not been answered. "
+            "The closest retrieved passages are shown below; they may not be relevant.\n\n"
+            f"### STATUTORY PROVISIONS (RETRIEVED TEXT)\n{passages}"
+        )
 
     def generate(self, question, results):
+        """Return (answer, degraded); degraded means no model produced the answer."""
 
         import time
 
@@ -200,17 +154,20 @@ Any exceptions, provisos, or qualifications to these provisions are governed by 
         )
 
         last_error = None
+        deadline = time.monotonic() + TOTAL_BUDGET_SECONDS
 
         # Iterate through models with retry and backoff
         for model_name in self.models_to_try:
             for attempt in range(1, 3):  # up to 2 attempts per model
+                if time.monotonic() > deadline:
+                    break
                 try:
                     response = self.client.models.generate_content(
                         model=model_name,
                         contents=prompt
                     )
                     if response and response.text:
-                        return response.text
+                        return response.text, False
                 except Exception as e:
                     last_error = e
                     err_str = str(e).lower()
@@ -232,6 +189,6 @@ Any exceptions, provisos, or qualifications to these provisions are governed by 
 
         # If all LLM models encounter temporary capacity issues, provide extractive fallback
         print(f"[Generator] All LLM models unavailable. Engaging Extractive Statutory Grounding. Error: {last_error}")
-        return self._generate_extractive_fallback(question, results)
+        return self._generate_extractive_fallback(results), True
 
 

@@ -83,12 +83,12 @@ class Cognivault:
 
         print("\n[4/4] Generating grounded answer...")
 
-        answer = self.generator.generate(
+        answer, degraded = self.generator.generate(
             question,
             context_results
         )
 
-        return answer, context_results
+        return answer, context_results, degraded
 
 
 def main():
@@ -112,7 +112,7 @@ def main():
 
         try:
 
-            answer, results = cognivault.answer(
+            answer, results, _ = cognivault.answer(
                 question
             )
 

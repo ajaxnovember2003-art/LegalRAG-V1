@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from src.section_indexer import section_indexer
+
 PROCESSED_DIR = Path("data/processed")
 
 # Canonical Statute Definitions
@@ -282,6 +284,18 @@ HISTORICAL_MAPPINGS = [
 ]
 
 
+# BNS2023.pdf places Section 1 in the same chunk as the end of the IPC comparison table.
+SECTION_1_START = "1. (1) This Act may be called"
+
+
+def _bns_heading(text_before: str) -> str:
+    """BNS2023.pdf prints each section's heading just before its number."""
+    m = re.search(r"(?:^|[.;:)\]”—]\s+)((?:[^.]|(?<=etc)\.(?=[, ]))+)\.?$", text_before.strip())
+    heading = m.group(1).strip() if m else ""
+    heading = re.sub(r"^CHAPTER [IVXL]+ [^a-z]+(?=[A-Z][a-z]|of )", "", heading)
+    return re.sub(r"^[Oo]f [^A-Z]+(?=[A-Z])", "", heading)
+
+
 class StatuteService:
     """Service for statute exploration, section lookup, and concordance queries."""
 
@@ -310,6 +324,11 @@ class StatuteService:
                 for chunk in chunks:
                     text = chunk.get("text", "")
                     chunk_id = chunk.get("chunk_id")
+                    indexed = section_indexer.get_chunk(spec["source_pdf"], chunk_id)
+                    if indexed and indexed["is_toc"]:
+                        if SECTION_1_START not in text:
+                            continue
+                        text = text[text.index(SECTION_1_START):]
                     page_start = chunk.get("page_start", chunk.get("page"))
                     page_end = chunk.get("page_end", chunk.get("page"))
                     page_display = (
@@ -321,7 +340,7 @@ class StatuteService:
                     # Extract section heading lines like "103. (1) Whoever commits murder..."
                     # or "Definitions. 2. (1)..."
                     matches = re.finditer(
-                        r"(?:^|\n|\.\s+)([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
+                        r"(?:^|\n|\.\s+|(?<!section)(?<=[a-z])\s+(?=\d+\. (?:\(1\) )?Whoever))([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
                         text,
                     )
 
@@ -330,13 +349,15 @@ class StatuteService:
                         raw_title = m.group(3).strip()
 
                         # Validate reasonable section number
-                        if not sec_num.isdigit() or int(sec_num) > spec["total_enacted_sections"] + 20:
+                        if not sec_num.isdigit() or int(sec_num) > spec["total_enacted_sections"]:
                             continue
 
                         if sec_num in seen_sections:
                             continue
 
                         # Clean up title
+                        if code == "bns-2023":
+                            raw_title = _bns_heading(text[:m.start(1)])
                         title = re.sub(r'^(In this|Where any|Whenever|Unless|Whoever|Notwithstanding).*', '', raw_title, flags=re.IGNORECASE).strip()
                         if not title or len(title) < 4:
                             title = f"Section {sec_num} of {spec['short_name']}"
@@ -362,7 +383,7 @@ class StatuteService:
                             "gazette_page": page_display,
                             "chunk_id": chunk_id,
                             "source_file": spec["source_pdf"],
-                            "excerpt": text[:600] + ("…" if len(text) > 600 else ""),
+                            "excerpt": text[m.start(1):][:600] + ("…" if len(text) - m.start(1) > 600 else ""),
                             "full_chunk_text": text,
                             "historical_mapping": hist_match,
                         })

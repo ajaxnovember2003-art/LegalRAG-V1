@@ -122,6 +122,7 @@ class HybridRetriever:
                 "text": results["documents"][0][i],
                 "semantic_rank": rank,
                 "semantic_distance": results["distances"][0][i],
+                "operative_sections": chunk_obj["operative_sections"] if chunk_obj else [],
                 "retrieval_method": "semantic_vector",
             })
             rank += 1
@@ -173,6 +174,7 @@ class HybridRetriever:
                 "text": chunk["text"],
                 "bm25_rank": rank,
                 "bm25_score": float(scores[index]),
+                "operative_sections": chunk["operative_sections"],
                 "retrieval_method": "bm25_lexical",
             })
 

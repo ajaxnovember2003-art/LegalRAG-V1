@@ -358,6 +358,15 @@ conda activate ai-lab
 pip install -r requirements.txt
 ```
 
+## 4. Build the Search Index
+
+Run these once from the project root before starting the app:
+
+```bash
+python src/chunker.py
+python src/indexer.py
+```
+
 ---
 
 # 🔑 Gemini API Key
@@ -621,7 +630,7 @@ Vimal Jyothi Engineering College
 
 # 📄 License
 
-License information will be added in a future version.
+Released under the MIT License. See [LICENSE](LICENSE).
 
 ---
 

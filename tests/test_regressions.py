@@ -1,0 +1,159 @@
+"""Run from the project root, after building the index: python -m unittest discover tests"""
+import unittest
+from unittest.mock import MagicMock, patch
+
+import src.api as api
+from src.generator import AnswerGenerator
+from src.query_understanding import analyze_legal_query
+from src.section_indexer import section_indexer
+from src.statute_service import statute_service
+from src.verifier import verify_answer
+
+QUESTION = "Explain Section 103 of BNS 2023."
+MURDER = section_indexer.get_exact_section_chunks("BNS", "103")
+FIR = section_indexer.get_exact_section_chunks("BNSS", "173")
+
+
+class StatuteDirectory(unittest.TestCase):
+    def test_bns_sections_come_from_the_act_not_the_contents_pages(self):
+        for number, title in {
+            "45": "Abetment of a thing",
+            "103": "Punishment for murder",
+            "303": "Theft",
+            "318": "Cheating",
+            "356": "Defamation",
+        }.items():
+            section = statute_service.get_section_detail("bns-2023", number)
+            self.assertEqual(section["title"], title)
+            self.assertTrue(section["excerpt"].startswith(f"{number}. "))
+        numbers = [int(s["section_number"]) for s in statute_service.sections_by_statute["bns-2023"]]
+        self.assertEqual(numbers, list(range(1, 359)))
+
+
+class LetteredSections(unittest.TestCase):
+    def test_lettered_sections_map_to_the_right_new_section(self):
+        for query, expected in {
+            "What is the punishment under Section 304B of IPC?": ("BNS", "80"),
+            "What is Section 124A of IPC?": ("BNS", "152"),
+            "Explain IPC 124A": ("BNS", "152"),
+            "Section 65B of the Indian Evidence Act": ("BSA", "63"),
+            "Section 302 IPC": ("BNS", "103"),
+        }.items():
+            result = analyze_legal_query(query)
+            self.assertEqual((result.target_act, result.target_section), expected, query)
+
+
+class FirLookup(unittest.TestCase):
+    def test_fir_questions_look_up_section_173_without_naming_it(self):
+        for query, expected in {
+            "What is the procedure for zero FIR under BNSS 2023?": True,
+            "How do I file an FIR?": True,
+            "When is the first appeal heard under BNSS?": False,
+            "Punishment for filing a false FIR under BNS": False,
+        }.items():
+            result = analyze_legal_query(query)
+            looks_up_173 = result.is_exact_section and (result.target_act, result.target_section) == ("BNSS", "173")
+            self.assertEqual(looks_up_173, expected, query)
+
+
+class Verification(unittest.TestCase):
+    def status(self, answer, chunks=MURDER, question=QUESTION):
+        return verify_answer(question, answer, chunks)["overall_status"]
+
+    def test_wrong_act_is_not_reported_as_found(self):
+        self.assertEqual(self.status("Section 103 of BNSS governs murder."), "UNSUPPORTED_CORPUS")
+        self.assertEqual(
+            self.status("Section 173 covers information.", FIR, "Explain Section 173 of BNS"),
+            "CONFLICTING_EVIDENCE",
+        )
+
+    def test_best_status_never_claims_the_answer_is_verified(self):
+        result = verify_answer(QUESTION, "Section 103 of BNS says murder is not an offence.", MURDER)
+        self.assertIn("claims not verified", result["overall_label"])
+
+    def test_correct_answer_naming_a_repealed_section_is_not_flagged(self):
+        for answer in (
+            "Section 103 of BNS replaces Section 302 of IPC.",
+            "**Section 103** of the BNS replaces Section 302 of the Indian Penal Code, 1860.",
+            "BNS Section 103 corresponds to IPC Section 302.",
+        ):
+            self.assertEqual(self.status(answer), "VERIFIED_STATUTORY_TEXT", answer)
+
+    def test_page_chunk_and_exception_numbers_are_not_legal_claims(self):
+        # Lines from a correct live Gemini answer that used to be flagged.
+        answer = (
+            "* **Section 102, BNS:** Covers culpable homicide of an unintended person [*Chunk 131*].\n"
+            "1. **Section 103 (1) & (2):** Gazette Location: Pages 125–126 | Chunk Identifier: 131\n"
+            "* Exceptions 2–5 apply before Section 103 of BNS [*Chunks 130, 131*]."
+        )
+        self.assertEqual(self.status(answer), "VERIFIED_STATUTORY_TEXT")
+
+    def test_wordings_from_live_answers_are_not_flagged(self):
+        theft = [section_indexer.get_chunk("BNS2023.pdf", i) for i in (244, 245, 248)]
+        for answer, chunks in (
+            ("### ANSWER SUMMARY\nSection 103 of BNS punishes murder with death.\n"
+             "### ILLUSTRATIVE EXAMPLES & APPLICATION\nA group of six kills Z; Section 103(2) of BNS applies.\n", MURDER),
+            ("Section 303(2) of BNS: theft under five thousand rupees is punished with community service.", theft),
+            ("### ANSWER SUMMARY\nSection 303 of BNS punishes theft.\n"
+             "### LIMITATIONS\nINSUFFICIENT EVIDENCE: the text of Section 379 of the repealed IPC is absent.", theft),
+            ("Section 103 of BNS replaces the Indian Penal Code provision, Section 302 (murder).", MURDER),
+        ):
+            self.assertEqual(self.status(answer, chunks), "VERIFIED_STATUTORY_TEXT", answer)
+
+    def test_abstention_in_the_summary_is_recognised(self):
+        answer = "### ANSWER SUMMARY\nINSUFFICIENT EVIDENCE: the excerpts do not cover this.\n### LIMITATIONS\nNone."
+        self.assertEqual(self.status(answer), "INSUFFICIENT_EVIDENCE")
+
+    def test_wrong_punishment_is_still_flagged(self):
+        self.assertEqual(
+            self.status("Section 103 of BNS: murder is punished with 45 years."), "PARTIALLY_SUPPORTED"
+        )
+
+    def test_cross_reference_keeps_its_own_act(self):
+        chunk = section_indexer.get_chunk("BNS2023.pdf", 69)
+        citation = verify_answer("Explain Section 5 of BNS", "See Section 474 of the BNSS.", [chunk])["citations"][0]
+        self.assertEqual((citation["statute_code"], citation["status"]), ("bnss-2023", "VERIFIED_STATUTORY_TEXT"))
+
+    def test_every_section_in_a_list_is_checked(self):
+        result = verify_answer(QUESTION, "Sections 103, 303 and 999 of BNS apply.", MURDER)
+        self.assertEqual(result["cited_sections"], ["103", "303", "999"])
+        self.assertEqual(result["overall_status"], "UNSUPPORTED_CORPUS")
+
+
+class GeminiFailure(unittest.TestCase):
+    def test_failure_is_reported_all_the_way_to_the_api(self):
+        generator = AnswerGenerator.__new__(AnswerGenerator)
+        generator.models_to_try = ["any-model"]
+        generator.client = MagicMock()
+        generator.client.models.generate_content.side_effect = RuntimeError("API key not valid")
+        answer, degraded = generator.generate("Who won the cricket?", MURDER)
+        self.assertTrue(degraded)
+        self.assertIn("has not been answered", answer)
+
+        pipeline = MagicMock()
+        pipeline.answer.return_value = (answer, MURDER, degraded)
+        with patch.object(api, "pipeline_instance", pipeline):
+            response = api.query_legal_rag(api.QueryRequest(question="Who won the cricket?"))
+        self.assertTrue(response.degraded)
+        self.assertIsNone(response.verification)
+
+    def test_slow_gemini_stops_within_the_time_budget(self):
+        generator = AnswerGenerator.__new__(AnswerGenerator)
+        generator.models_to_try = ["a", "b", "c"]
+        generator.client = MagicMock()
+        call = generator.client.models.generate_content
+        call.side_effect = RuntimeError("503 UNAVAILABLE")
+        with patch("time.sleep"), patch("time.monotonic", side_effect=[0] + [40 * n for n in range(20)]):
+            self.assertTrue(generator.generate("q", MURDER)[1])
+        self.assertEqual(call.call_count, 2)
+
+    def test_success_is_not_degraded(self):
+        generator = AnswerGenerator.__new__(AnswerGenerator)
+        generator.models_to_try = ["any-model"]
+        generator.client = MagicMock()
+        generator.client.models.generate_content.return_value.text = "Answer"
+        self.assertEqual(generator.generate("q", MURDER), ("Answer", False))
+
+
+if __name__ == "__main__":
+    unittest.main()
