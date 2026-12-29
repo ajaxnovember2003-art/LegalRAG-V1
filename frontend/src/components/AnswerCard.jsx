@@ -8,7 +8,6 @@ import {
   AlertTriangle, 
   ThumbsUp, 
   ThumbsDown, 
-  Flag, 
   Printer, 
   ExternalLink,
   ChevronDown,
@@ -18,19 +17,15 @@ import {
   Sparkles,
   ArrowRight,
   Info,
-  XCircle,
-  Share2
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { formatSourceName, formatPageRange } from '../utils/formatters';
 import Markdown from './Markdown';
 
-export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOpenProof }) {
+export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
   const [copiedType, setCopiedType] = useState(null); // 'text' | 'markdown' | 'citation'
   const [userRating, setUserRating] = useState(null); // 'up' | 'down'
-  const [reportState, setReportState] = useState(false);
-  const [reportFeedback, setReportFeedback] = useState('');
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [showVerificationDetails, setShowVerificationDetails] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
@@ -59,6 +54,11 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
     !isAbstention && 
     !isVerified && 
     (['PARTIALLY_SUPPORTED', 'UNSUPPORTED_CORPUS', 'CONFLICTING_EVIDENCE'].includes(verification?.overall_status));
+
+  const proofs = verification?.proofs || [];
+  const quotes = proofs.filter((p) => p.kind === 'quote');
+  const matchedQuotes = quotes.filter((p) => p.status === 'found').length;
+  const claimsToCheck = (verification?.citations || []).filter((c) => c.status_label.startsWith('Check claim'));
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -112,13 +112,6 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
     }
   };
 
-  // Submit evaluation report
-  const handleReportSubmit = (e) => {
-    e.preventDefault();
-    setReportState(false);
-    showToast('Citation audit logged for benchmark review');
-  };
-
   // Parse structured markdown sections into clean visually distinct panels
   const parsedSections = useMemo(() => {
     // Same text, with proof links added by the backend's citation check.
@@ -164,6 +157,95 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
     }
   };
 
+  const renderSection = (sec, idx) => {
+    if (!sec.title) {
+      return (
+        <div 
+          key={idx} 
+          id={sec.id}
+          className="p-5 rounded-xl bg-[var(--surface-secondary)]/80 border border-[var(--surface-border)] text-sm sm:text-base leading-relaxed text-slate-200 font-sans"
+        >
+          <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof}>{sec.content}</Markdown>
+        </div>
+      );
+    }
+
+    const titleUpper = sec.title.toUpperCase();
+    const isSummary = titleUpper.includes('SUMMARY') || titleUpper.includes('DIRECT ANSWER');
+    const isLawSays = titleUpper.includes('STATUTORY PROVISIONS') || titleUpper.includes('LAW SAYS') || titleUpper.includes('OPERATIVE');
+    const isElements = titleUpper.includes('LEGAL ANALYSIS') || titleUpper.includes('ELEMENTS') || titleUpper.includes('CONDITIONS') || titleUpper.includes('EXPLANATION');
+    const isExamples = titleUpper.includes('EXAMPLES') || titleUpper.includes('APPLICATION') || titleUpper.includes('ILLUSTRATION');
+    const isRelated = titleUpper.includes('RELATED') || titleUpper.includes('CONCORDANCE');
+    const isExceptions = titleUpper.includes('EXCEPTIONS') || titleUpper.includes('QUALIFICATIONS');
+    const isLimitations = titleUpper.includes('LIMITATIONS') || titleUpper.includes('UNCERTAINTIES');
+
+    let cardContainerStyles = 'bg-[var(--surface-secondary)]/60 border-[var(--surface-border)]';
+    let headerBadgeStyles = 'badge-neutral';
+
+    if (isSummary) {
+      cardContainerStyles = 'bg-[var(--surface-elevated)] border-[var(--gold-500)]/40 shadow-xs ring-1 ring-[var(--gold-500)]/15';
+      headerBadgeStyles = 'badge-gold font-bold';
+    } else if (isLawSays) {
+      cardContainerStyles = 'bg-[var(--navy-900)] border-[var(--gold-500)]/30 border-l-4 border-l-[var(--gold-400)]';
+      headerBadgeStyles = 'badge-gold font-bold';
+    } else if (isElements) {
+      cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-slate-700/80';
+      headerBadgeStyles = 'badge-neutral text-slate-200';
+    } else if (isExamples) {
+      cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-emerald-500/25';
+      headerBadgeStyles = 'badge-emerald';
+    } else if (isRelated) {
+      cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-indigo-500/25';
+      headerBadgeStyles = 'badge-neutral text-indigo-300';
+    } else if (isExceptions) {
+      cardContainerStyles = 'bg-amber-950/20 border-amber-500/35';
+      headerBadgeStyles = 'badge-amber font-bold';
+    } else if (isLimitations) {
+      cardContainerStyles = 'bg-slate-900/60 border-slate-700/60';
+      headerBadgeStyles = 'badge-neutral text-slate-400';
+    }
+
+    return (
+      <section
+        key={idx}
+        id={sec.id}
+        className={`rounded-2xl p-5 sm:p-6 border transition-all ${cardContainerStyles}`}
+        aria-label={sec.title}
+      >
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className={`text-xs font-code uppercase tracking-wider px-2.5 py-1 rounded-md ${headerBadgeStyles}`}>
+            {sec.title}
+          </span>
+
+          {isLawSays && (
+            <span className="text-xs font-code text-[var(--gold-400)] hidden sm:inline-flex items-center gap-1">
+              <BookOpen className="h-3 w-3" />
+              <span>From the retrieved text</span>
+            </span>
+          )}
+          {isExceptions && (
+            <span className="text-xs font-code text-amber-400 hidden sm:inline-flex items-center gap-1">
+              <AlertTriangle className="h-3 w-3" />
+              <span>Statutory Proviso & Exception</span>
+            </span>
+          )}
+          {isExamples && (
+            <span className="text-xs font-code text-emerald-400 hidden sm:inline-flex items-center gap-1">
+              <Sparkles className="h-3 w-3" />
+              <span>Illustrative Case Application</span>
+            </span>
+          )}
+        </div>
+
+        <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof} className={`text-sm sm:text-base leading-relaxed text-slate-200 font-sans ${
+          isLawSays ? 'statutory-blockquote' : ''
+        }`}>
+          {sec.content}
+        </Markdown>
+      </section>
+    );
+  };
+
   return (
     <article className="@container legal-card p-5 sm:p-7 relative overflow-hidden animate-fade-in" aria-label="Grounded Statutory Synthesis">
       
@@ -195,7 +277,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
             ) : isAbstention ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Abstention: Insufficient Grounding</span>
+                <span>The retrieved passages do not answer this question</span>
               </span>
             ) : isVerified ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-blue-500/15 text-blue-300 border border-blue-500/30">
@@ -269,7 +351,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
       </div>
 
       {/* ─── Compact Grounding Verification Audit Summary ───────────── */}
-      {verification && verification.checks && (
+      {verification && !isAbstention && (
         <div className="mb-5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] overflow-hidden">
           <button
             type="button"
@@ -277,18 +359,23 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
             className="w-full px-4 py-2.5 flex items-center justify-between text-left cursor-pointer hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-2.5 text-xs font-code">
-              {isAbstention ? (
-                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
-              ) : (
-                <Info className="h-4 w-4 text-sky-400 shrink-0" />
-              )}
-              <span className="font-bold text-slate-200">Statutory Grounding Audit:</span>
+              <Info className="h-4 w-4 text-sky-400 shrink-0" />
               <span className="text-[var(--gold-300)] font-semibold">
-                {verification.supported_sections_count} of {verification.total_cited_sections} sections found in retrieved sources
+                {verification.supported_sections_count} of {verification.total_cited_sections} cited sections appear in the retrieved passages
+                {quotes.length > 0 && (
+                  <span className={`block ${matchedQuotes < quotes.length ? 'text-amber-300' : ''}`}>
+                    {matchedQuotes} of {quotes.length} quotes match exactly
+                  </span>
+                )}
+                {claimsToCheck.map((c) => (
+                  <span key={c.statute_code + c.section_num} className="block text-amber-300">
+                    {c.section} {c.statute_short}: {c.status_label}
+                  </span>
+                ))}
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-xs font-code text-[var(--gold-400)]">
-              <span>{showVerificationDetails ? 'Hide audit checks' : 'Inspect audit checks'}</span>
+              <span>{showVerificationDetails ? 'Hide checks' : 'Show checks'}</span>
               {showVerificationDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </div>
           </button>
@@ -320,7 +407,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
       )}
 
       {/* ─── Compact Table of Contents (TOC) Bar ────────────────────── */}
-      {parsedSections.length >= 3 && (
+      {parsedSections.length >= 3 && !isAbstention && (
         <nav 
           className="mb-5 py-2 px-3 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] overflow-x-auto select-none"
           aria-label="Answer Table of Contents"
@@ -359,98 +446,17 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
 
       {/* ─── Grounded Answer Content with Refined Legal Sections ────── */}
       <div className="space-y-4 mb-6">
-        {parsedSections.map((sec, idx) => {
-          if (!sec.title) {
-            return (
-              <div 
-                key={idx} 
-                id={sec.id}
-                className="p-5 rounded-xl bg-[var(--surface-secondary)]/80 border border-[var(--surface-border)] text-sm sm:text-base leading-relaxed text-slate-200 font-sans"
-              >
-                <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof}>{sec.content}</Markdown>
-              </div>
-            );
-          }
-
-          const titleUpper = sec.title.toUpperCase();
-          const isSummary = titleUpper.includes('SUMMARY') || titleUpper.includes('DIRECT ANSWER');
-          const isLawSays = titleUpper.includes('STATUTORY PROVISIONS') || titleUpper.includes('LAW SAYS') || titleUpper.includes('OPERATIVE');
-          const isElements = titleUpper.includes('LEGAL ANALYSIS') || titleUpper.includes('ELEMENTS') || titleUpper.includes('CONDITIONS') || titleUpper.includes('EXPLANATION');
-          const isExamples = titleUpper.includes('EXAMPLES') || titleUpper.includes('APPLICATION') || titleUpper.includes('ILLUSTRATION');
-          const isRelated = titleUpper.includes('RELATED') || titleUpper.includes('CONCORDANCE');
-          const isExceptions = titleUpper.includes('EXCEPTIONS') || titleUpper.includes('QUALIFICATIONS');
-          const isLimitations = titleUpper.includes('LIMITATIONS') || titleUpper.includes('UNCERTAINTIES');
-
-          let cardContainerStyles = 'bg-[var(--surface-secondary)]/60 border-[var(--surface-border)]';
-          let headerBadgeStyles = 'badge-neutral';
-
-          if (isSummary) {
-            cardContainerStyles = 'bg-[var(--surface-elevated)] border-[var(--gold-500)]/40 shadow-xs ring-1 ring-[var(--gold-500)]/15';
-            headerBadgeStyles = 'badge-gold font-bold';
-          } else if (isLawSays) {
-            cardContainerStyles = 'bg-[var(--navy-900)] border-[var(--gold-500)]/30 border-l-4 border-l-[var(--gold-400)]';
-            headerBadgeStyles = 'badge-gold font-bold';
-          } else if (isElements) {
-            cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-slate-700/80';
-            headerBadgeStyles = 'badge-neutral text-slate-200';
-          } else if (isExamples) {
-            cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-emerald-500/25';
-            headerBadgeStyles = 'badge-emerald';
-          } else if (isRelated) {
-            cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-indigo-500/25';
-            headerBadgeStyles = 'badge-neutral text-indigo-300';
-          } else if (isExceptions) {
-            cardContainerStyles = 'bg-amber-950/20 border-amber-500/35';
-            headerBadgeStyles = 'badge-amber font-bold';
-          } else if (isLimitations) {
-            cardContainerStyles = 'bg-slate-900/60 border-slate-700/60';
-            headerBadgeStyles = 'badge-neutral text-slate-400';
-          }
-
-          return (
-            <section
-              key={idx}
-              id={sec.id}
-              className={`rounded-2xl p-5 sm:p-6 border transition-all ${cardContainerStyles}`}
-              aria-label={sec.title}
-            >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className={`text-xs font-code uppercase tracking-wider px-2.5 py-1 rounded-md ${headerBadgeStyles}`}>
-                  {sec.title}
-                </span>
-
-                {isLawSays && (
-                  <span className="text-xs font-code text-[var(--gold-400)] hidden sm:inline-flex items-center gap-1">
-                    <BookOpen className="h-3 w-3" />
-                    <span>From the retrieved text</span>
-                  </span>
-                )}
-                {isExceptions && (
-                  <span className="text-xs font-code text-amber-400 hidden sm:inline-flex items-center gap-1">
-                    <AlertTriangle className="h-3 w-3" />
-                    <span>Statutory Proviso & Exception</span>
-                  </span>
-                )}
-                {isExamples && (
-                  <span className="text-xs font-code text-emerald-400 hidden sm:inline-flex items-center gap-1">
-                    <Sparkles className="h-3 w-3" />
-                    <span>Illustrative Case Application</span>
-                  </span>
-                )}
-              </div>
-
-              <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof} className={`text-sm sm:text-base leading-relaxed text-slate-200 font-sans ${
-                isLawSays ? 'statutory-blockquote' : ''
-              }`}>
-                {sec.content}
-              </Markdown>
-            </section>
-          );
-        })}
+        {(isAbstention ? parsedSections.slice(0, 1) : parsedSections).map(renderSection)}
+        {isAbstention && parsedSections.length > 1 && (
+          <details>
+            <summary className="cursor-pointer text-xs text-slate-300 py-2">Full response</summary>
+            <div className="space-y-4 mt-2">{parsedSections.slice(1).map(renderSection)}</div>
+          </details>
+        )}
       </div>
 
       {/* ─── Verified Citations Strip (Progressive Disclosure) ──────── */}
-      {verification?.citations && verification.citations.length > 0 && (
+      {!isAbstention && verification?.citations?.length > 0 && (
         <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[var(--navy-950)] border border-[var(--surface-border)]">
           <div className="flex items-center justify-between mb-3 pb-2 border-b border-[var(--surface-border)]">
             <span className="text-xs font-code font-bold uppercase text-[var(--gold-400)] tracking-wider flex items-center gap-1.5">
@@ -458,13 +464,15 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
               <span>Statutory Citations ({verification.citations.length})</span>
             </span>
             <span className="text-xs text-[var(--text-muted)] font-code hidden sm:inline">
-              Click any citation to inspect the source passage
+              Click a citation to open the Act
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {verification.citations.map((c, i) => {
-              const matchingSource = sources.find((s) => s.chunk_id === c.chunk_id && s.source === c.source_file);
+              const proof = proofs.find(
+                (p) => p.kind === 'section' && p.statute_code === c.statute_code && p.section_num === c.section_num
+              );
               const dirUrl = c.section_num 
                 ? `/statutes/${c.statute_code}/section-${c.section_num}`
                 : `/statutes/${c.statute_code}`;
@@ -474,13 +482,11 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
                   key={i}
                   className="p-3 rounded-xl bg-[var(--surface-secondary)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/40 text-left transition-all flex flex-col justify-between"
                 >
-                  <div 
-                    onClick={() => {
-                      if (matchingSource && onSelectSource) {
-                        onSelectSource(matchingSource);
-                      }
-                    }}
-                    className="cursor-pointer"
+                  <button
+                    type="button"
+                    disabled={!proof}
+                    onClick={() => onOpenProof(proof)}
+                    className="text-left enabled:cursor-pointer"
                   >
                     <div className="flex items-center justify-between text-xs font-code text-[var(--gold-400)] font-bold mb-1.5">
                       <span>{c.section} • {c.statute_short}</span>
@@ -489,12 +495,17 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
                     <p className="text-xs text-slate-300 line-clamp-2 italic leading-relaxed font-sans">
                       "{c.evidence_snippet}"
                     </p>
-                  </div>
+                  </button>
 
                   <div className="mt-2.5 pt-2 border-t border-[var(--surface-border)]/60 flex items-center justify-between text-xs font-code text-[var(--text-muted)]">
                     <span>{c.gazette_page}</span>
                     <div className="flex items-center gap-3">
-                      <span className={`font-semibold ${c.status === 'VERIFIED_STATUTORY_TEXT' ? 'text-emerald-400' : 'text-amber-400'}`}>{c.status_label}</span>
+                      <span className={`font-semibold ${
+                        c.status !== 'VERIFIED_STATUTORY_TEXT' ? 'text-amber-400'
+                          : proof?.status === 'mentioned' ? 'text-slate-300' : 'text-emerald-400'
+                      }`}>
+                        {c.status === 'VERIFIED_STATUTORY_TEXT' && proof ? proof.label : c.status_label}
+                      </span>
                       <Link
                         to={dirUrl}
                         className="text-sky-400 hover:text-sky-300 flex items-center gap-0.5 hover:underline font-medium"
@@ -513,7 +524,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
       )}
 
       {/* ─── Contextual Follow-up Legal Inquiries ───────────────────── */}
-      {follow_ups && follow_ups.length > 0 && (
+      {!isAbstention && follow_ups?.length > 0 && (
         <div className="mb-6 p-4 rounded-2xl bg-[var(--surface-secondary)]/50 border border-[var(--surface-border)]">
           <div className="flex items-center gap-1.5 mb-2.5 text-xs font-code font-bold text-[var(--gold-400)] uppercase tracking-wider">
             <Sparkles className="h-3.5 w-3.5" />
@@ -559,7 +570,7 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
             <button
               onClick={() => {
                 setUserRating('down');
-                showToast('Marked as citation discrepancy');
+                showToast('Thanks for the feedback');
               }}
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 userRating === 'down'
@@ -570,14 +581,6 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
               aria-label="Thumbs down"
             >
               <ThumbsDown className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => setReportState(!reportState)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--navy-900)] text-slate-400 border border-[var(--surface-border)] hover:text-amber-400 text-xs cursor-pointer ml-1"
-              title="Report citation discrepancy"
-            >
-              <Flag className="h-3 w-3" />
-              <span>Report Issue</span>
             </button>
           </div>
         </div>
@@ -595,30 +598,6 @@ export default function AnswerCard({ result, onSelectSource, onSelectQuery, onOp
         </div>
       </div>
 
-      {/* Inline Report Form */}
-      {reportState && (
-        <form onSubmit={handleReportSubmit} className="mt-3 p-4 rounded-xl bg-[var(--navy-950)] border border-amber-500/30 text-xs animate-fade-in space-y-2">
-          <label className="block text-slate-200 font-semibold">
-            Report citation or statutory discrepancy for benchmark review:
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              required
-              value={reportFeedback}
-              onChange={(e) => setReportFeedback(e.target.value)}
-              placeholder="e.g. Proviso wording differs from the source passage..."
-              className="flex-1 px-3 py-2 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-white focus:outline-none focus:border-[var(--gold-400)] text-xs"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-amber-500 text-[var(--navy-950)] font-bold cursor-pointer hover:bg-amber-400 transition-colors"
-            >
-              Submit Report
-            </button>
-          </div>
-        </form>
-      )}
     </article>
   );
 }

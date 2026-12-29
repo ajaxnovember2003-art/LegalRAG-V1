@@ -80,6 +80,8 @@ ACT_PATTERNS = {
     "IEA": r"IEA|(?:Indian )?Evidence Act",
 }
 REPEALED_ACTS = {"IPC", "CRPC", "IEA"}
+OTHER_LAW = "OTHER"
+OUTSIDE_ACTS = REPEALED_ACTS | {OTHER_LAW}  # laws the corpus does not contain
 
 _ACT = "|".join(ACT_PATTERNS.values())
 # Clause labels such as (1), (a) or (iv), but not an Act's name in brackets.
@@ -106,9 +108,13 @@ def _chunk_act(chunk: Dict[str, Any]) -> str:
 
 # "Section 65 and sub-section (2) of Section 70 of the BNS": the Act belongs to both.
 _SAME_PHRASE = re.compile(
-    r"[\s,*]*(?:and|or|&|read with)[\s*]*(?:(?:sub-?section|clause)s?\s*(?:\(\w+\)[\s,]*(?:and|or)?\s*)+of[\s*]+)?",
+    r"[\s*]*(?:,[\s*]*(?:and|or)?|and|or|&|read with)[\s*]*(?:(?:sub-?section|clause)s?\s*(?:\(\w+\)[\s,]*(?:and|or)?\s*)+of[\s*]+)?",
     re.IGNORECASE,
 )
+
+
+# "Section 6 of the General Clauses Act"
+_OTHER_LAW_RE = re.compile(r"[\s*]*of\s+(?:the\s+)?[A-Z][^.;\n]{0,60}?\b(?:Act|Code|Constitution|Rules)\b")
 
 
 def _citation_spans(text: str) -> List[Tuple[int, int, Optional[str], str]]:
@@ -120,6 +126,8 @@ def _citation_spans(text: str) -> List[Tuple[int, int, Optional[str], str]]:
         act = _act_code(m.group("after") or m.group("before"))
         if not act and following and _SAME_PHRASE.fullmatch(text, m.end(), following[0]):
             act = following[1]
+        if not act and _OTHER_LAW_RE.match(text, m.end()):
+            act = OTHER_LAW
         following = (m.start(), act if act not in REPEALED_ACTS else None)
         if m.group("one"):
             word = re.search(r"Sec\w*\.?\s+$", text[m.start():m.start("one")], re.IGNORECASE)
@@ -151,7 +159,7 @@ def extract_citations(text: str) -> List[Tuple[Optional[str], str]]:
     named = {num for act, num in found if act}
     kept = {
         (act, num) for act, num in found
-        if act not in REPEALED_ACTS
+        if act not in OUTSIDE_ACTS
         and (act or (num.isdigit() and num not in named))
     }
     return sorted(kept, key=lambda c: (int(re.sub(r"\D", "", c[1])), c[1], c[0] or ""))
@@ -220,7 +228,20 @@ def _quote_spans(answer: str) -> List[Tuple[int, int]]:
     )
 
 
-def _link_proofs(answer: str, context_chunks: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
+def _implied_act(question_act: Optional[str], answer: str) -> Optional[str]:
+    """The Act that a bare "Section 61" means: the question's, or else the only one the answer mentions."""
+    if question_act and question_act not in OUTSIDE_ACTS:
+        return question_act
+    named = {
+        act for act, pattern in ACT_PATTERNS.items()
+        if act not in OUTSIDE_ACTS and re.search(rf"\b(?:{pattern})\b", answer, re.IGNORECASE)
+    }
+    return named.pop() if len(named) == 1 else None
+
+
+def _link_proofs(
+    answer: str, context_chunks: List[Dict[str, Any]], implied_act: Optional[str] = None,
+) -> Tuple[str, List[Dict[str, Any]]]:
     """Insert a "#proof-N" link at every citation and quotation, where N indexes the returned list."""
     retrieved: Dict[str, Dict[int, Dict[str, Any]]] = {}
     for chunk in context_chunks:
@@ -247,18 +268,19 @@ def _link_proofs(answer: str, context_chunks: List[Dict[str, Any]]) -> Tuple[str
 
     quotes = _quote_spans(answer)
     spans = _citation_spans(answer)
-    cited = []  # (start, end, statute code, section) for the answer's own citations
+    cited = []  # (start, end, statute code or None if unclear, section) for the answer's own citations
     for start, end, act, number in spans:
         acts = {act} if act else {a for _, _, a, n in spans if n == number and a}
         line_start = answer.rfind("\n", 0, start) + 1
         if (
-            len(acts) != 1
-            or acts & REPEALED_ACTS
+            acts & OUTSIDE_ACTS
             or answer[line_start:start].lstrip().startswith("#")
             or any(s <= start < e for s, e in quotes)
         ):
             continue
-        cited.append((start, end, f"{acts.pop().lower()}-2023", number))
+        if not acts and implied_act and number.isdigit() and not _named_with_repealed_act(number, answer):
+            acts = {implied_act}
+        cited.append((start, end, f"{acts.pop().lower()}-2023" if len(acts) == 1 else None, number))
 
     def proof(kind, status, label, code=None, number=None, ranges=()):
         return {
@@ -274,7 +296,7 @@ def _link_proofs(answer: str, context_chunks: List[Dict[str, Any]]) -> Tuple[str
             return proof("section", "mentioned", label, code, number)
         return proof("section", "not_retrieved", "not in retrieved sources", code, number)
 
-    def cited_near(start: int) -> List[Tuple[str, str]]:
+    def cited_near(start: int) -> List[Tuple[Optional[str], str]]:
         """Sections cited in the quote's paragraph, or else in the nearest earlier one."""
         breaks = [0, *(m.end() for m in re.finditer(r"\n[ \t]*\n", answer)), len(answer) + 1]
         paragraph = max(i for i, b in enumerate(breaks) if b <= start)
@@ -315,15 +337,15 @@ def _link_proofs(answer: str, context_chunks: List[Dict[str, Any]]) -> Tuple[str
                 continue
             ranges = [(max(s - len(heading), 0), e - len(heading)) for s, e in found[1] if e > len(heading)]
             unlisted = section["may_include_next"] and any(
-                c == code and not statute_service.get_section_detail(c, n) for c, n in near
+                c in (code, None) and not statute_service.get_section_detail(code, n) for c, n in near
             )
-            if near and (code, number) not in near and not unlisted and kind == "exact":
+            if near and not {(code, number), (None, number)} & set(near) and not unlisted and kind == "exact":
                 status = "elsewhere"
                 label = f"exact quote found, but in Section {number} {section['statute_short']}"
             return proof("quote", status, label, code, number, ranges)
         return proof("quote", status, label)
 
-    links = [(s, e, check_section(code, number)) for s, e, code, number in cited]
+    links = [(s, e, check_section(code, number)) for s, e, code, number in cited if code]
     links += [(e, e, check_quote(s, e)) for s, e in quotes]
     links.sort(key=lambda link: link[0])
 
@@ -462,8 +484,13 @@ def verify_answer(
     )
 
     # 1. Identify all cited section numbers in the generated answer
+    implied_act = _implied_act(q_analysis.target_act, answer)
+    cited = list(dict.fromkeys(
+        (act or (None if _named_with_repealed_act(sec, answer) else implied_act), sec)
+        for act, sec in extract_citations(answer)
+    ))
     cited = [
-        (act, sec) for act, sec in extract_citations(answer)
+        (act, sec) for act, sec in cited
         if act or find_section_in_chunks(sec, context_chunks) or not _named_with_repealed_act(sec, answer)
     ]
     cited_sections = [num for _, num in cited]
@@ -687,7 +714,7 @@ def verify_answer(
         has_exceptions="exception" in answer.lower(),
     )
 
-    annotated_answer, proofs = _link_proofs(answer, context_chunks)
+    annotated_answer, proofs = _link_proofs(answer, context_chunks, implied_act)
 
     return {
         "annotated_answer": annotated_answer,

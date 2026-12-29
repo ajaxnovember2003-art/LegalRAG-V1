@@ -562,7 +562,7 @@ LegalRAG includes a full-featured, responsive React 19 + Tailwind CSS web applic
 
 * **Evidence-Grounded Legal Workspace**: Natural-language statutory queries, enter-to-submit, instant query chips, and active retrieval traces.
 * **Structured Grounded Synthesis**: Divided into Executive Summary, Statutory Provisions (Law Says), Legal Analysis & Elements, Exceptions & Provisos, and Limitations & Uncertainties.
-* **Citation Check**: Checks that cited sections appear in the retrieved passages of the right Act. It does not prove that every statement is true.
+* **Citation Check**: Checks that cited sections appear in the retrieved passages of the right Act. Quotations are compared word for word with the retrieved text. An exact quote can still be misinterpreted, so this does not prove that every statement is true.
 * **950+ Statutory Sections Explorer**: Real-time keyword and section-number search across official Gazette chunks for BNS, BNSS, and BSA 2023.
 * **Historical Concordance & Transition Tables**: Side-by-side comparison between colonial statutes (IPC, CrPC, IEA) and enacted 2023 Sanhitas with correspondence classifications.
 * **Passage & Document Inspector**: Modal dialog to inspect verbatim Gazette passages, highlight keywords, and copy official citations.

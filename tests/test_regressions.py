@@ -307,11 +307,35 @@ class ProofLinks(unittest.TestCase):
         result = verify_answer(QUESTION, "Under sub-section (7) of Section 103 of BNS, murder is punished.", MURDER)
         self.assertNotIn("Check claim", result["citations"][0]["status_label"])
 
+    def test_a_section_only_named_in_a_passage_is_not_shown_as_retrieved(self):
+        passage = {**FIR[0], "text": "an offence under section 65, section 66 or section 124 of the BNS"}
+        [proof] = self.proofs("It covers Section 65 (BNS).", [passage], "section")
+        self.assertEqual((proof["status"], proof["statute_code"], proof["section_num"]), ("mentioned", "bns-2023", "65"))
+
+    def test_a_section_without_its_act_uses_the_only_act_in_play(self):
+        quote = '"Whoever commits murder shall be punished with death"'
+        for question, answer in [
+            (QUESTION, f"Section 482 of BNSS is separate.\n\nSection 103 says {quote}."),
+            ("How is murder punished?", f"The BNS governs this. Section 103 says {quote}."),
+        ]:
+            proofs = verify_answer(question, answer, MURDER)["proofs"][-2:]
+            self.assertEqual([(p["status"], p["statute_code"]) for p in proofs], [("found", "bns-2023")] * 2, answer)
+
+    def test_quote_near_an_ambiguous_section_is_not_called_misplaced(self):
+        answer = 'Section 5 of BNSS and Section 6 of BNS differ. Section 103: "Whoever commits murder shall be punished with death".'
+        self.assertEqual([p["status"] for p in self.proofs(answer)], ["found"])
+
+    def test_sections_of_other_laws_get_no_link(self):
+        answer = (
+            "Section 103 of BNS applies.\n\nSection 302 was the murder section in the IPC.\n\n"
+            "Section 79A and Section 6 of the General Clauses Act, 1897 are different laws."
+        )
+        self.assertEqual([p["section_num"] for p in self.proofs(answer, kind="section")], ["103"])
+
+    def test_comma_separated_sections_share_the_named_act(self):
+        text = "section 64, section 69, section 79 or section 124 of the Bharatiya Nyaya Sanhita, 2023"
+        self.assertEqual(extract_citations(text), [("BNS", n) for n in ("64", "69", "79", "124")])
+
 
 if __name__ == "__main__":
     unittest.main()
-
-    def test_a_section_only_named_in_a_passage_is_not_shown_as_retrieved(self):
-        bail = section_indexer.get_exact_section_chunks("BNSS", "482")
-        [proof] = self.proofs("It excludes Section 65 (BNS).", bail, "section")
-        self.assertEqual((proof["status"], proof["statute_code"], proof["section_num"]), ("mentioned", "bns-2023", "65"))

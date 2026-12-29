@@ -172,26 +172,32 @@ export default function App() {
                         <div className="space-y-6">
                           <AnswerCard
                             result={result}
-                            onSelectSource={handleInspectDocument}
                             onSelectQuery={handleSelectQuery}
                             onOpenProof={handleOpenProof}
                           />
 
-                          <EvidencePanel
-                            sources={result.sources}
-                            onSelectSource={handleInspectDocument}
-                          />
+                          <details>
+                            <summary className="cursor-pointer text-sm font-semibold text-slate-300 px-1 py-2">
+                              How this answer was found
+                            </summary>
+                            <div className="space-y-6 mt-3">
+                              <EvidencePanel
+                                sources={result.sources}
+                                onSelectSource={handleInspectDocument}
+                              />
 
-                          <RetrievalTrace
-                            stages={result.pipeline_stages}
-                            processingTime={result.processing_time_seconds}
-                            sourcesCount={result.sources?.length}
-                          />
+                              <RetrievalTrace
+                                stages={result.pipeline_stages}
+                                processingTime={result.processing_time_seconds}
+                                sourcesCount={result.sources?.length}
+                              />
 
-                          <SourcesPanel
-                            sources={result.sources}
-                            onViewDocument={handleInspectDocument}
-                          />
+                              <SourcesPanel
+                                sources={result.sources}
+                                onViewDocument={handleInspectDocument}
+                              />
+                            </div>
+                          </details>
                         </div>
                       )}
                     </div>

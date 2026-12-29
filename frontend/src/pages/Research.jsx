@@ -113,9 +113,9 @@ const DESIGN_DECISIONS = [
   {
     tag: 'Statutory Verification',
     title: 'Why perform independent citation verification?',
-    what: 'Finds each section cited in the answer and checks that it appears in the retrieved passages. It also flags figures the passages never mention.',
+    what: 'Finds each section cited in the answer and checks that it appears in the retrieved passages. It also compares quotations word for word with the retrieved text, and flags figures the passages never mention.',
     why: 'Large Language Models are prone to hallucinating plausible-sounding section numbers or confusing old IPC sections with new BNS sections.',
-    benefit: 'Catches many wrong citations. It cannot prove that a statement about a real section is true.'
+    benefit: 'Catches many wrong citations. An exact quote can still be misinterpreted, so it cannot prove that a statement is true.'
   },
   {
     tag: 'Exception Handling',
