@@ -113,8 +113,14 @@ _SAME_PHRASE = re.compile(
 )
 
 
-# "Section 6 of the General Clauses Act"
-_OTHER_LAW_RE = re.compile(r"[\s*]*of\s+(?:the\s+)?[A-Z][^.;\n]{0,60}?\b(?:Act|Code|Constitution|Rules)\b")
+_LAW_WORD = (
+    r"(?!(?:The|This|That|An|Under|In|Of|New|Old|See|Also|Sanhita|Adhiniyam|Chapter|Sections?|BNSS?|BSA)\b)[A-Z][\w&'’.-]*"
+)
+_OTHER_LAW = rf"(?:{_LAW_WORD}\s+(?:(?:of|and|from|for|to|the)\s+)*){{1,8}}(?:Act|Code|Rules)\b|Constitution\b"
+# "Section 6 of the General Clauses Act", "Section 66 IT Act"
+_OTHER_LAW_RE = re.compile(rf"[\s*,(]*(?:of\s+)?(?:the\s+)?(?:{_OTHER_LAW})")
+_LAW_NAME_RE = re.compile(rf"\b(?:(?P<act>(?i:{_ACT}))\b|(?:{_OTHER_LAW}))")
+_SENTENCE_END = re.compile(r"[.;!?][*\"”)]*\s+(?=[A-Z*\"“])")
 
 
 def _citation_spans(text: str) -> List[Tuple[int, int, Optional[str], str]]:
@@ -142,12 +148,15 @@ def _citation_spans(text: str) -> List[Tuple[int, int, Optional[str], str]]:
     return spans
 
 
+def _numbered_provisions(text: str) -> List[str]:
+    """Section numbers printed as in the Act: a line starting "103. (1)"."""
+    return re.findall(r"(?:^|\n)\s*([0-9]{1,3})\.\s*\(", text or "")
+
+
 def _all_citations(text: str) -> set:
     """Every (act, section) reference in the text; act is None when it is not named."""
     found = {(act, num) for _, _, act, num in _citation_spans(text)}
-    for num in re.findall(r"(?:^|\n)\s*([0-9]{1,3})\.\s*\(", text or ""):
-        found.add((None, num))
-    return found
+    return found | {(None, num) for num in _numbered_provisions(text)}
 
 
 def extract_citations(text: str) -> List[Tuple[Optional[str], str]]:
@@ -155,7 +164,10 @@ def extract_citations(text: str) -> List[Tuple[Optional[str], str]]:
     Sections of the 2023 Acts cited in the text, as (act, section).
     Repealed-act sections are left out: the corpus cannot confirm or refute them.
     """
-    found = _all_citations(text)
+    return _sorted_citations(_all_citations(text))
+
+
+def _sorted_citations(found: set) -> List[Tuple[Optional[str], str]]:
     named = {num for act, num in found if act}
     kept = {
         (act, num) for act, num in found
@@ -168,16 +180,6 @@ def extract_citations(text: str) -> List[Tuple[Optional[str], str]]:
 def extract_section_numbers(text: str) -> List[str]:
     """Extract referenced statutory section numbers from generated text."""
     return list(dict.fromkeys(num for _, num in extract_citations(text)))
-
-
-def _named_with_repealed_act(section_num: str, answer: str) -> bool:
-    """True when a line cites this section without an Act but names a repealed Act."""
-    repealed = "|".join(ACT_PATTERNS[a] for a in sorted(REPEALED_ACTS))
-    return any(
-        (None, section_num) in _all_citations(line)
-        and re.search(rf"\b(?:{repealed})\b", line, re.IGNORECASE)
-        for line in answer.splitlines()
-    )
 
 
 def find_section_in_chunks(
@@ -205,7 +207,7 @@ def find_section_in_chunks(
 
 
 EXAMPLES_RE = re.compile(r"(?ims)^#+\s*ILLUSTRATIVE EXAMPLES.*?(?=^#{1,3}\s|\Z)")
-QUOTE_RE = re.compile(r'"([^"]+)"|“([^”]+)”')
+QUOTE_RE = re.compile(r'"([^"]+)"|“((?:[^“”]|“[^“”]*”)+)”')
 BLOCKQUOTE_RE = re.compile(r"(?m)(?:^[ \t]*>.*(?:\n|\Z))+")
 MIN_QUOTE_WORDS = 4  # shorter quotes are usually defined terms
 
@@ -228,19 +230,95 @@ def _quote_spans(answer: str) -> List[Tuple[int, int]]:
     )
 
 
-def _implied_act(question_act: Optional[str], answer: str) -> Optional[str]:
-    """The Act that a bare "Section 61" means: the question's, or else the only one the answer mentions."""
-    if question_act and question_act not in OUTSIDE_ACTS:
-        return question_act
-    named = {
-        act for act, pattern in ACT_PATTERNS.items()
-        if act not in OUTSIDE_ACTS and re.search(rf"\b(?:{pattern})\b", answer, re.IGNORECASE)
+def _blocks(answer: str) -> List[Tuple[int, int, str]]:
+    """(start, end, text) of every heading, list item and paragraph."""
+    starts = {0}
+    for line in re.finditer(r"(?m)^[ \t]*(?:(#)|[-*+][ \t]|\d{1,2}\.[ \t]|$).*(?:\n|\Z)", answer):
+        starts.add(line.start())
+        if line[1] or not line[0].strip():
+            starts.add(line.end())
+    edges = sorted(s for s in starts if s < len(answer)) + [len(answer)]
+    return [(s, e, answer[s:e]) for s, e in zip(edges, edges[1:]) if answer[s:e].strip()]
+
+
+def _is_heading(block: str) -> bool:
+    return block.lstrip().startswith("#")
+
+
+def _laws(text: str) -> List[Tuple[int, str]]:
+    """Every law named in the text, as (position, act code or OTHER_LAW)."""
+    return [(m.start(), _act_code(m["act"]) or OTHER_LAW) for m in _LAW_NAME_RE.finditer(text)]
+
+
+def _only_act(text: str) -> Optional[str]:
+    acts = {act for _, act in _laws(text)} - OUTSIDE_ACTS
+    return acts.pop() if len(acts) == 1 else None
+
+
+def _answer_citations(
+    question: str, answer: str, context_chunks: List[Dict[str, Any]],
+) -> List[Tuple[int, int, Optional[str], str]]:
+    """The answer's citations with the Act each one means; the Act is None when that is unclear."""
+    spans = _citation_spans(answer)
+    blocks = _blocks(answer)
+    asked = _only_act(question)
+    # "Section 5 of BNS" names the Act for Section 5 only, not for the sentences after it.
+    tied = {
+        m.start("after") for m in CITATION_RE.finditer(answer) if m["after"]
+    } | {
+        law.end() for m in CITATION_RE.finditer(answer) if (law := _OTHER_LAW_RE.match(answer, m.end()))
     }
-    return named.pop() if len(named) == 1 else None
+    laws = []  # (start, end, act, tied)
+    for m in _LAW_NAME_RE.finditer(answer):
+        act = _act_code(m["act"]) or OTHER_LAW
+        is_tied = m.start() in tied or m.end() in tied or bool(
+            re.search(r"\bsections\s+(?:of|in|under)\s+(?:the\s+)?$", answer[:m.start()], re.IGNORECASE)
+        )
+        if laws and laws[-1][2] == act and re.fullmatch(r"(?:,?\s*2023)?[\s*]*\(", answer[laws[-1][1]:m.start()]):
+            is_tied = laws[-1][3]  # "Bharatiya Nyaya Sanhita, 2023 (BNS)" is one name
+        laws.append((m.start(), m.end(), act, is_tied))
+
+    def resolve(start: int, end: int, number: str) -> Optional[str]:
+        b = max(i for i, block in enumerate(blocks) if block[0] <= start)
+        block_start, block_end, _ = blocks[b]
+        stops = [m.end() for m in _SENTENCE_END.finditer(answer, block_start, block_end)]
+        sentence = max([block_start, *(s for s in stops if s <= start)])
+        sentence_end = min([block_end, *(s for s in stops if s > end)])
+
+        nearest, introduces = next((
+            (act, bool(re.fullmatch(r"(?:,?\s*\d{4})?[\s,:()*]*", answer[stop:start])))
+            for at, stop, act, is_tied in reversed(laws) if not is_tied and sentence <= at < start
+        ), (None, False))
+        if nearest and nearest not in OUTSIDE_ACTS and (introduces or asked in (None, nearest)):
+            return nearest
+        same_number = {act for _, _, act, n in spans if n == number and act}
+        if same_number:
+            return same_number.pop() if len(same_number) == 1 else None
+        repealed_after = any(
+            act in REPEALED_ACTS and not is_tied and end <= at < sentence_end for at, _, act, is_tied in laws
+        )
+        if nearest in OUTSIDE_ACTS or repealed_after:  # "Under the Arms Act, Section 27": ours only if a passage has it
+            return None if find_section_in_chunks(number, context_chunks) else OTHER_LAW
+
+        # Named earlier in the block, or in the heading or "Under the BNSS:" line that introduces it.
+        places = [(block_start, start)]
+        for s, e, text in reversed(blocks[:b]):
+            if _is_heading(text) or text.rstrip(" \t\n*").endswith(":"):
+                places.append((s, e))
+            if _is_heading(text):
+                break
+        for low, high in places:
+            named = [act for at, _, act, is_tied in laws
+                     if low <= at < high and act not in OUTSIDE_ACTS and not (is_tied and asked)]
+            if named:
+                return named[-1] if asked in (None, named[-1]) else None
+        return asked or _only_act(answer)
+
+    return [(s, e, act or (resolve(s, e, n) if n.isdigit() else OTHER_LAW), n) for s, e, act, n in spans]
 
 
 def _link_proofs(
-    answer: str, context_chunks: List[Dict[str, Any]], implied_act: Optional[str] = None,
+    answer: str, context_chunks: List[Dict[str, Any]], spans: List[Tuple[int, int, Optional[str], str]],
 ) -> Tuple[str, List[Dict[str, Any]]]:
     """Insert a "#proof-N" link at every citation and quotation, where N indexes the returned list."""
     retrieved: Dict[str, Dict[int, Dict[str, Any]]] = {}
@@ -267,20 +345,11 @@ def _link_proofs(
         )
 
     quotes = _quote_spans(answer)
-    spans = _citation_spans(answer)
-    cited = []  # (start, end, statute code or None if unclear, section) for the answer's own citations
-    for start, end, act, number in spans:
-        acts = {act} if act else {a for _, _, a, n in spans if n == number and a}
-        line_start = answer.rfind("\n", 0, start) + 1
-        if (
-            acts & OUTSIDE_ACTS
-            or answer[line_start:start].lstrip().startswith("#")
-            or any(s <= start < e for s, e in quotes)
-        ):
-            continue
-        if not acts and implied_act and number.isdigit() and not _named_with_repealed_act(number, answer):
-            acts = {implied_act}
-        cited.append((start, end, f"{acts.pop().lower()}-2023" if len(acts) == 1 else None, number))
+    blocks = _blocks(answer)
+    cited = [  # (start, end, statute code or None if unclear, section) for the answer's own citations
+        (start, end, act and f"{act.lower()}-2023", number) for start, end, act, number in spans
+        if act not in OUTSIDE_ACTS and not any(s <= start < e for s, e in quotes)
+    ]
 
     def proof(kind, status, label, code=None, number=None, ranges=()):
         return {
@@ -296,22 +365,31 @@ def _link_proofs(
             return proof("section", "mentioned", label, code, number)
         return proof("section", "not_retrieved", "not in retrieved sources", code, number)
 
+    def in_heading(start: int) -> bool:
+        return any(s <= start < e and _is_heading(text) for s, e, text in blocks)
+
     def cited_near(start: int) -> List[Tuple[Optional[str], str]]:
-        """Sections cited in the quote's paragraph, or else in the nearest earlier one."""
-        breaks = [0, *(m.end() for m in re.finditer(r"\n[ \t]*\n", answer)), len(answer) + 1]
-        paragraph = max(i for i, b in enumerate(breaks) if b <= start)
-        for i in range(paragraph, -1, -1):
-            near = [(c, n) for s, _, c, n in cited if breaks[i] <= s < breaks[i + 1]]
-            if near:
-                return near
-        return []
+        """Sections cited beside the quote and in its heading, or else in the nearest earlier block or source line."""
+        def cited_in(block):
+            return [(c, n) for s, _, c, n in cited if block[0] <= s < block[1]]
+
+        b = max(i for i, block in enumerate(blocks) if block[0] <= start)
+        heading = next((cited_in(block) for block in reversed(blocks[:b]) if _is_heading(block[2])), [])
+        beside = cited_in(blocks[b])
+        if beside:
+            return beside + heading
+        earlier = next((near for near in map(cited_in, reversed(blocks[:b])) if near), [])
+        after = blocks[b + 1:b + 2]
+        is_source_line = after and len(re.findall(r"\w+", after[0][2])) <= 12 and not _is_heading(after[0][2])
+        return earlier + (cited_in(after[0]) if is_source_line else [])
 
     def check_quote(start: int, end: int) -> Dict[str, Any]:
         quote = answer[start:end]
-        matches = {
-            code: {found[0] for found in (find_quote(quote, text) for text in texts) if found}
+        found_in = {
+            code: [found for found in (find_quote(quote, text) for text in texts) if found]
             for code, texts in passages.items()
         }
+        matches = {code: {found[0] for found in results} for code, results in found_in.items()}
         kind = "exact" if any("exact" in k for k in matches.values()) else "gap"
         codes = [code for code, kinds in matches.items() if kind in kinds]
         if not codes:
@@ -343,9 +421,12 @@ def _link_proofs(
                 status = "elsewhere"
                 label = f"exact quote found, but in Section {number} {section['statute_short']}"
             return proof("quote", status, label, code, number, ranges)
+        if kind == "exact" and all(len(f[1]) > 1 for code in codes for f in found_in[code] if f[0] == kind):
+            # An ellipsis could be joining the words of two different sections.
+            return proof("quote", "gap", "the parts match, but not within one section")
         return proof("quote", status, label)
 
-    links = [(s, e, check_section(code, number)) for s, e, code, number in cited if code]
+    links = [(s, e, check_section(code, number)) for s, e, code, number in cited if code and not in_heading(s)]
     links += [(e, e, check_quote(s, e)) for s, e in quotes]
     links.sort(key=lambda link: link[0])
 
@@ -484,15 +565,12 @@ def verify_answer(
     )
 
     # 1. Identify all cited section numbers in the generated answer
-    implied_act = _implied_act(q_analysis.target_act, answer)
-    cited = list(dict.fromkeys(
-        (act or (None if _named_with_repealed_act(sec, answer) else implied_act), sec)
-        for act, sec in extract_citations(answer)
-    ))
-    cited = [
-        (act, sec) for act, sec in cited
-        if act or find_section_in_chunks(sec, context_chunks) or not _named_with_repealed_act(sec, answer)
-    ]
+    spans = _answer_citations(question, answer, context_chunks)
+    resolved = {(act, num) for _, _, act, num in spans}
+    known = {num for _, num in resolved}
+    fallback_act = _only_act(question) or _only_act(answer)
+    resolved |= {(fallback_act, num) for num in _numbered_provisions(answer) if num not in known}
+    cited = _sorted_citations(resolved)
     cited_sections = [num for _, num in cited]
 
     # 2. Check each cited section against the context chunks
@@ -714,7 +792,7 @@ def verify_answer(
         has_exceptions="exception" in answer.lower(),
     )
 
-    annotated_answer, proofs = _link_proofs(answer, context_chunks, implied_act)
+    annotated_answer, proofs = _link_proofs(answer, context_chunks, spans)
 
     return {
         "annotated_answer": annotated_answer,

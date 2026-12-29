@@ -83,7 +83,7 @@ export default function ProofPane({ proof, onClose }) {
           STATUS_COLOURS[proof.status] || 'text-amber-300 border-amber-500/40 bg-amber-500/10'
         }`}>
           {proof.status === 'not_retrieved'
-            ? 'This section was not in the passages used for this answer. It is shown from the directory for comparison.'
+            ? `This section was not in the passages used for this answer.${section ? ' It is shown from the directory for comparison.' : ''}`
             : proof.label}
         </p>
       </div>

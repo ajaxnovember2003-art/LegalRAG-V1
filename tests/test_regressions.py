@@ -336,6 +336,82 @@ class ProofLinks(unittest.TestCase):
         text = "section 64, section 69, section 79 or section 124 of the Bharatiya Nyaya Sanhita, 2023"
         self.assertEqual(extract_citations(text), [("BNS", n) for n in ("64", "69", "79", "124")])
 
+    def test_each_bare_section_uses_the_act_named_in_its_own_sentence(self):
+        arrest = section_indexer.get_exact_section_chunks("BNSS", "35")
+        result = verify_answer(
+            "Can police arrest for murder?",
+            "Under BNS, Section 103 applies. Under BNSS, Section 35 applies.", MURDER + arrest)
+        self.assertEqual(
+            [(p["statute_code"], p["status"]) for p in result["proofs"]], [("bns-2023", "found"), ("bnss-2023", "found")])
+        self.assertEqual((result["supported_sections_count"], result["total_cited_sections"]), (2, 2))
+        result = verify_answer(
+            "What happens after a murder is reported to the police?",
+            'Under the BNSS, Section 173(1) covers "Every information relating to the commission of a cognizable offence".',
+            MURDER + FIR)
+        self.assertEqual([p["status"] for p in result["proofs"]], ["found", "found"])
+
+    def test_an_act_named_for_other_sections_does_not_carry_over(self):
+        for answer in (
+            "For an offence under Section 65 of the Bharatiya Nyaya Sanhita, 2023 (BNS), Section 173 applies.",
+            "It covers women under specified sections of the Bharatiya Nyaya Sanhita, 2023 (BNS), and Section 173(2) adds a copy.",
+        ):
+            proofs = verify_answer("Explain zero FIR under BNSS 2023", answer, FIR)["proofs"]
+            self.assertEqual((proofs[-1]["statute_code"], proofs[-1]["status"]), ("bnss-2023", "found"), answer)
+
+    def test_a_section_whose_act_is_unclear_is_left_unlinked(self):
+        answer = "The BNSS sets the procedure. Section 103 is the punishment."
+        self.assertEqual(verify_answer("Explain BNS murder.", answer, MURDER)["proofs"], [])
+
+    def test_headings_and_source_lines_count_as_the_quotes_citation(self):
+        quote = '"Whoever commits murder shall be punished with death"'
+        for answer in (
+            f"Section 101 of BNS defines murder.\n\n#### Section 103 BNS\n{quote}",
+            f"Section 101 of BNS defines murder.\n\n#### Section 103 BNS\n\n{quote}",
+            f"Section 101 of BNS defines murder.\n\n> {quote}\n\n— Section 103(1) of BNS",
+        ):
+            self.assertEqual([p["status"] for p in self.proofs(answer, kind="quote")], ["found"], answer)
+        swapped = f'- Section 101 of BNS: {quote}\n- Section 103 of BNS: murder'
+        self.assertEqual([p["status"] for p in self.proofs(swapped, kind="quote")], ["elsewhere"])
+
+    def test_an_ellipsis_cannot_join_two_sections_into_one_exact_quote(self):
+        first = section_indexer.get_exact_section_chunks("BNS", "101")[0]
+        chunks = [
+            c for c in section_indexer.chunks
+            if c["source"] == first["source"] and 0 <= c["chunk_id"] - first["chunk_id"] < 7
+        ]
+        joined = (
+            '"Whoever commits murder ... shall be punished with imprisonment of either description '
+            'for a term which may extend to two years"'
+        )
+        self.assertNotIn("found", [p["status"] for p in self.proofs(joined, chunks, "quote")])
+
+    def test_curly_quotes_inside_curly_quotes_are_checked(self):
+        answer = "“the word “act” never includes an omission of any kind”"
+        self.assertEqual([p["status"] for p in self.proofs(answer, kind="quote")], ["not_found"])
+
+    def test_other_laws_do_not_swallow_or_become_sections_of_the_three_acts(self):
+        for answer in (
+            "Section 103 of the Sanhita replaces Section 302 of the Indian Penal Code.",
+            "Section 103 of Chapter VI covers it, unlike the old Penal Code.",
+        ):
+            result = verify_answer(QUESTION, answer, MURDER)
+            self.assertEqual((result["supported_sections_count"], result["total_cited_sections"]), (1, 1), answer)
+        answer = "Under the Arms Act, Section 27 applies. NDPS Act Section 37 bars bail. See also Section 66 IT Act."
+        result = verify_answer(QUESTION, answer, MURDER)
+        self.assertEqual((result["proofs"], result["total_cited_sections"]), ([], 0))
+
+    def test_altered_or_cut_words_are_not_exact_quotes(self):
+        text = "Whoever, being a member of an unlawful assembly, commits murder shall be punished with 10 years"
+        for quote in (
+            "commits murder shall [not] be punished with",
+            "lawful assembly, commits murder shall be punished",
+            "commits murder shall be punish",
+            "murder shall be punished with 1",
+        ):
+            self.assertIsNone(find_quote(quote, text), quote)
+        self.assertEqual(find_quote("commits murder [...] be punished with", text)[0], "exact")
+        self.assertEqual(find_quote("common object of that", "the object of thecommon object of that thing")[0], "exact")
+
 
 if __name__ == "__main__":
     unittest.main()
