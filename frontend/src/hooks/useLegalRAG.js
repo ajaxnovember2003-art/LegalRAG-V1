@@ -86,7 +86,7 @@ export function useLegalRAG() {
         setError({ type: 'validation', message: detail || 'Invalid query.' });
       } else if (err.code === 'ECONNABORTED') {
         setError({ type: 'timeout', message: 'The request timed out. The pipeline may be under heavy load.' });
-      } else if (!err.response) {
+      } else if (status === 502 || !err.response) {
         setError({ type: 'network', message: 'Cannot connect to the LegalRAG backend. Is the server running?' });
       } else {
         setError({ type: 'server', message: detail || `Server error (${status}).` });

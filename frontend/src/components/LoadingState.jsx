@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 export default function LoadingState({ query }) {
   const [seconds, setSeconds] = useState(0);
@@ -10,19 +9,14 @@ export default function LoadingState({ query }) {
   }, []);
 
   return (
-    <div className="legal-card p-5 sm:p-6 animate-fade-in" aria-busy="true">
-      {query && <p className="text-sm sm:text-base font-medium text-white italic mb-4">"{query}"</p>}
-
-      <div className="flex items-center gap-2.5 text-sm text-slate-300 mb-5">
-        <Loader2 className="h-4.5 w-4.5 shrink-0 animate-spin text-[var(--gold-400)]" />
+    <div aria-busy="true">
+      {query && <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight">{query}</h1>}
+      <div className="mt-4 mb-6 flex items-baseline justify-between gap-4 text-muted">
         <p role="status">Searching the Acts and writing an answer. This usually takes 10 to 20 seconds.</p>
-        <span className="ml-auto shrink-0 font-code text-xs text-[var(--gold-400)]">{seconds}s</span>
+        <span className="tabular-nums font-medium text-ink">{seconds}s</span>
       </div>
-
       <div className="space-y-3" aria-hidden="true">
-        <div className="h-4 w-3/4 shimmer" />
-        <div className="h-4 w-full shimmer" />
-        <div className="h-4 w-5/6 shimmer" />
+        {['w-3/4', 'w-full', 'w-5/6', 'w-full', 'w-2/3'].map((width, i) => <div key={i} className={`h-4 shimmer ${width}`} />)}
       </div>
     </div>
   );

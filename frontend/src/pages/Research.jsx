@@ -1,25 +1,5 @@
 import { useState, useEffect } from 'react';
-import { 
-  Database, 
-  Layers, 
-  Sparkles, 
-  Cpu, 
-  ArrowRight,
-  BookOpen,
-  Play,
-  Pause,
-  Sliders,
-  CheckCircle2,
-  ShieldCheck,
-  ChevronDown,
-  ChevronUp,
-  FileCheck,
-  GitBranch,
-  ShieldAlert,
-  ArrowRightLeft,
-  Check,
-  Info
-} from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const PIPELINE_STAGES = [
@@ -27,8 +7,6 @@ const PIPELINE_STAGES = [
     id: 0,
     number: '1',
     title: 'Statutory Passage Preparation',
-    shortName: 'Passage Ingestion',
-    icon: BookOpen,
     summary: 'Ingests and segments PDFs of the three Acts into sentence-based passages of about 1,800 characters with up to 300 characters of overlap, keeping page references.',
     specs: [
       { label: 'Corpus Scope', val: 'Bharatiya Nyaya Sanhita, BNSS, and BSA (2023 Enactments)' },
@@ -41,8 +19,6 @@ const PIPELINE_STAGES = [
     id: 1,
     number: '2',
     title: 'Dual-Stream Retrieval',
-    shortName: 'Lexical + Semantic',
-    icon: Database,
     summary: 'Executes parallel dense vector search (sentence-transformers) and sparse BM25 lexical keyword search across all cataloged criminal statutes.',
     specs: [
       { label: 'Lexical Stream', val: 'BM25Okapi for exact statutory sections (e.g., "Section 103 BNS")' },
@@ -55,8 +31,6 @@ const PIPELINE_STAGES = [
     id: 2,
     number: '3',
     title: 'Rank Fusion & Cross-Attention',
-    shortName: 'RRF & Reranker',
-    icon: Sparkles,
     summary: 'Merges lexical and semantic candidate lists using Reciprocal Rank Fusion (RRF), then performs deep joint query-passage cross-attention to isolate operative provisions.',
     specs: [
       { label: 'Rank Fusion', val: 'Reciprocal Rank Fusion (constant k=60) normalizes different score scales' },
@@ -69,8 +43,6 @@ const PIPELINE_STAGES = [
     id: 3,
     number: '4',
     title: 'Window Expansion & Citation Check',
-    shortName: 'Synthesis & Audit',
-    icon: Cpu,
     summary: 'Expands contiguous statutory sections (±1 chunk) to capture adjacent provisos and exceptions, then checks that each cited section appears in the retrieved passages.',
     specs: [
       { label: 'Context Expansion', val: 'Attaches contiguous chunks to prevent missing statutory exceptions' },
@@ -83,42 +55,36 @@ const PIPELINE_STAGES = [
 
 const DESIGN_DECISIONS = [
   {
-    tag: 'Dual Search',
     title: 'Why use keyword and semantic search together?',
     what: 'Runs sparse BM25 lexical indexing in parallel with dense neural embeddings for every legal query.',
     why: 'Semantic embeddings understand user intent but frequently miss exact section numerals like "Section 103". BM25 is strong at matching section numbers.',
     benefit: 'Exact section numbers and plain-language questions can both find the right passage.'
   },
   {
-    tag: 'Rank Fusion',
     title: 'Why combine results using Reciprocal Rank Fusion?',
     what: 'Merges candidate rankings using position-based harmonic scoring rather than raw similarity scores.',
     why: 'BM25 produces unbounded scores, while vector cosine similarity ranges from -1 to 1. RRF normalizes heterogeneous scales without distortion.',
     benefit: 'Sections found by both searches rise towards the top.'
   },
   {
-    tag: 'Relevance Checking',
     title: 'Why rerank with deep cross-attention?',
     what: 'Feeds the legal query and candidate statutory passage simultaneously into a cross-encoder neural network.',
     why: 'Bi-encoders encode queries and passages separately into single vectors, missing subtle legal nuances and exceptions. Cross-attention reads every word together.',
     benefit: 'Pushes less relevant passages down and favours operative penal sections over incidental definitions.'
   },
   {
-    tag: 'Adjacent Passage Retrieval',
     title: 'Why expand adjacent statutory windows?',
     what: 'Automatically retrieves chunks located immediately before and after the top-ranked statutory section.',
     why: 'In Indian criminal statutes, general rules are often immediately qualified by essential provisos and exceptions in the subsequent paragraph.',
     benefit: 'Reduces the risk of citing an offence while missing its defences or exceptions.'
   },
   {
-    tag: 'Statutory Verification',
     title: 'Why perform independent citation verification?',
     what: 'Finds each section cited in the answer and checks that it appears in the retrieved passages. It also compares quotations word for word with the retrieved text, and flags figures the passages never mention.',
     why: 'Large Language Models are prone to hallucinating plausible-sounding section numbers or confusing old IPC sections with new BNS sections.',
     benefit: 'Catches many wrong citations. An exact quote can still be misinterpreted, so it cannot prove that a statement is true.'
   },
   {
-    tag: 'Exception Handling',
     title: 'Why distinguish operative sections from table of contents?',
     what: 'Filters out index and table of contents pages using structural heuristic filters.',
     why: 'Index pages frequently match search keywords because they list all sections, but contain no substantive penal law.',
@@ -160,426 +126,132 @@ const TECHNICAL_SPECS = [
 
 export default function Research() {
   const [viewMode, setViewMode] = useState('flow'); // 'flow' (2D default) | 'isometric' (3D) | 'frontal' (3D tilt)
-  const [selectedLayerId, setSelectedLayerId] = useState(2);
+  const [selectedLayerId, setSelectedLayerId] = useState(0);
   const [isSimulating, setIsSimulating] = useState(false);
-  const [activeStep, setActiveStep] = useState(0);
-  const [showTechDetails, setShowTechDetails] = useState(false);
-  const [showArchitectureSpecs, setShowArchitectureSpecs] = useState(false);
 
-  // Auto-advance step during simulation
+  // Play once from the first step to the last.
   useEffect(() => {
-    let interval;
-    if (isSimulating) {
-      interval = setInterval(() => {
-        setActiveStep((prev) => {
-          const next = prev < 3 ? prev + 1 : 0;
-          setSelectedLayerId(next);
-          if (next === 0 && prev === 3) {
-            setIsSimulating(false);
-          }
-          return next;
-        });
-      }, 2000);
+    if (!isSimulating) return undefined;
+    if (selectedLayerId === PIPELINE_STAGES.length - 1) {
+      setIsSimulating(false);
+      return undefined;
     }
-    return () => clearInterval(interval);
-  }, [isSimulating]);
+    const timer = setTimeout(() => setSelectedLayerId(selectedLayerId + 1), 2000);
+    return () => clearTimeout(timer);
+  }, [isSimulating, selectedLayerId]);
 
   const selectedLayer = PIPELINE_STAGES[selectedLayerId];
-  const SelectedIcon = selectedLayer.icon;
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 text-[var(--text-primary)] animate-fade-in">
-      
-      {/* ─── Page Introduction ─────────────────────────────────────── */}
-      <div className="mb-6 border-b border-[var(--surface-border)] pb-5">
-        <div className="flex items-center gap-2 mb-1.5">
-          <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/12 border border-[var(--gold-500)]/20">
-            RAG Architecture
-          </span>
-          <span className="text-xs text-[var(--text-muted)] font-code">
-            Every answer links to its source
-          </span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-          How LegalRAG Works
-        </h1>
-        <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 max-w-2xl leading-relaxed">
-          LegalRAG finds relevant passages in the Acts, asks an AI model to answer from them, and then checks the citations. This lowers the risk of made-up law but does not remove it, so check the linked source.
-        </p>
-      </div>
+    <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
+      <h1 className="text-[1.75rem] sm:text-3xl font-bold tracking-tight">How LegalRAG works</h1>
+      <p className="mt-3 max-w-[68ch] sm:text-lg text-muted">
+        LegalRAG finds relevant passages in the Acts, asks an AI model to answer from them, and then checks the citations. This lowers the risk of made-up law but does not remove it, so check the linked source.
+      </p>
+      <p className="mt-3 max-w-[68ch]">
+        General chatbots can confuse repealed British colonial laws (IPC 1860, CrPC 1973) with the new 2023 criminal codes. LegalRAG retrieves passages from the new Acts, combines keyword and semantic rankings, and checks that cited sections appear in those passages.
+      </p>
 
-      {/* ─── Grounding Value Explainer Banner ──────────────────────── */}
-      <div className="mb-8 p-5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shrink-0 mt-0.5">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-white mb-1">
-              Answers Based on the Text of the Acts
-            </h2>
-            <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
-              General chatbots can confuse repealed British colonial laws (IPC 1860, CrPC 1973) with the new 2023 criminal codes. LegalRAG retrieves passages from the new Acts, combines keyword and semantic rankings, and checks that cited sections appear in those passages.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Interactive Pipeline Visualization Container ─────────── */}
-      <div className="mb-10 rounded-3xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] p-5 sm:p-7 shadow-xl">
-        
-        {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 border-b border-[var(--surface-border)] pb-4">
-          <div className="flex items-center gap-2 text-xs font-code text-[var(--gold-400)] font-bold">
-            <span className="flex h-2 w-2 rounded-full bg-[var(--gold-400)] animate-pulse" />
-            <span>Pipeline Stage {selectedLayer.number} of 4: {selectedLayer.shortName}</span>
-          </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {/* View Mode Switcher */}
-            <div className="flex items-center gap-1 bg-[var(--navy-900)] border border-[var(--surface-border)] p-1 rounded-xl text-xs">
-              <button
-                onClick={() => setViewMode('flow')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                  viewMode === 'flow'
-                    ? 'bg-[var(--gold-500)] text-[var(--navy-950)] font-bold shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                2D Flow
-              </button>
-              <button
-                onClick={() => setViewMode('isometric')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                  viewMode === 'isometric'
-                    ? 'bg-[var(--gold-500)] text-[var(--navy-950)] font-bold shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                3D Stack
-              </button>
-              <button
-                onClick={() => setViewMode('frontal')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                  viewMode === 'frontal'
-                    ? 'bg-[var(--gold-500)] text-[var(--navy-950)] font-bold shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                3D Tilt
-              </button>
-            </div>
-
-            {/* Simulation Play/Pause Button */}
-            <button
-              onClick={() => {
-                setIsSimulating(!isSimulating);
-                if (!isSimulating) setActiveStep(0);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--navy-900)] text-[var(--gold-400)] hover:bg-[var(--surface-elevated)] border border-[var(--gold-400)]/30 text-xs font-bold transition-all cursor-pointer shrink-0 shadow-xs"
-              title="Step-by-step pipeline execution walkthrough"
-            >
-              {isSimulating ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              <span>{isSimulating ? 'Pause Trace' : 'Simulate Pipeline'}</span>
+      <section aria-label="Steps from question to answer" className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-2xl font-bold tracking-tight">Four steps</h2>
+          <div className="flex flex-wrap gap-2">
+            {[['flow', 'List'], ['isometric', '3D stack'], ['frontal', '3D tilt']].map(([mode, label]) => (
+              <button key={mode} type="button" aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)} className="btn">{label}</button>
+            ))}
+            <button type="button" onClick={() => {
+              if (!isSimulating) setSelectedLayerId(0);
+              setIsSimulating(!isSimulating);
+            }} className="btn btn-primary">
+              {isSimulating ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {isSimulating ? 'Pause' : 'Play the steps'}
             </button>
           </div>
         </div>
 
-        {/* ─── Visualization Display ──────────────────────────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
-          {/* Left Column: 2D Flow Diagram (Default) or 3D Layered View */}
-          <div className="lg:col-span-7 min-w-0 w-full">
-            {viewMode === 'flow' ? (
-              /* 2D Connected Flow Diagram */
-              <div className="space-y-3 py-1">
-                {PIPELINE_STAGES.map((layer, index) => {
-                  const Icon = layer.icon;
-                  const isSelected = selectedLayerId === layer.id;
-                  const isPulseActive = isSimulating && activeStep === layer.id;
-
-                  return (
-                    <div key={layer.id} className="relative">
-                      <div
-                        onClick={() => setSelectedLayerId(layer.id)}
-                        className={`p-3.5 rounded-2xl cursor-pointer border transition-all duration-200 flex items-center justify-between ${
-                          isSelected
-                            ? 'border-[var(--gold-400)] bg-[var(--surface-elevated)] ring-1 ring-[var(--gold-400)]/60 shadow-md'
-                            : 'border-[var(--surface-border)] bg-[var(--surface-primary)] hover:border-slate-500 hover:bg-[var(--surface-secondary)]'
-                        } ${isPulseActive ? 'ring-2 ring-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.35)]' : ''}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`flex h-9 w-9 items-center justify-center rounded-xl border font-code text-xs font-bold ${
-                            isSelected 
-                              ? 'bg-[var(--gold-500)] text-[var(--navy-950)] border-[var(--gold-400)]' 
-                              : 'bg-[var(--navy-950)] text-[var(--gold-400)] border-[var(--surface-border)]'
-                          }`}>
-                            {layer.number}
-                          </div>
-
-                          <div>
-                            <span className="text-xs font-code text-[var(--gold-400)] font-bold block uppercase tracking-wider">
-                              Stage {layer.number}
-                            </span>
-                            <h3 className="text-xs sm:text-sm font-bold text-white">
-                              {layer.title}
-                            </h3>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-code text-slate-400 hidden sm:inline-block bg-[var(--navy-900)] px-2 py-0.5 rounded border border-[var(--surface-border)]">
-                            {layer.shortName}
-                          </span>
-                          <span className={`text-xs font-semibold ${isSelected ? 'text-[var(--gold-400)]' : 'text-slate-400'}`}>
-                            {isSelected ? 'Active' : 'Inspect'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Connector Bar */}
-                      {index < PIPELINE_STAGES.length - 1 && (
-                        <div className="h-2.5 flex items-center justify-center my-0.5 text-slate-400">
-                          <div className="w-0.5 h-2.5 bg-[var(--surface-border)]" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              /* 3D Stack / Tilt Canvas */
-              <div className="viewport-3d py-6 flex items-center justify-center min-h-[260px] overflow-hidden">
-                <div
-                  className={`preserve-3d w-full max-w-sm flex flex-col gap-2.5 transition-all duration-700 ease-out ${
-                    viewMode === 'isometric' ? 'isometric-stack' : 'isometric-frontal'
+        <div className="mt-5 grid lg:grid-cols-[5fr_6fr] rounded-xl overflow-hidden">
+          <div className={`on-colour bg-rail text-white p-3 sm:p-4 min-w-0 ${viewMode === 'flow' ? '' : 'stack-3d grid place-items-center min-h-96 overflow-hidden'}`}>
+            <div className={`w-full space-y-1 ${{ isometric: 'is-stack max-w-xs', frontal: 'is-tilt max-w-xs' }[viewMode] || ''}`}>
+              {(viewMode === 'flow' ? PIPELINE_STAGES : [...PIPELINE_STAGES].reverse()).map((stage) => (
+                <button
+                  key={stage.id}
+                  type="button"
+                  aria-pressed={selectedLayerId === stage.id}
+                  onClick={() => setSelectedLayerId(stage.id)}
+                  style={viewMode === 'flow' ? undefined : { transform: `translateZ(${stage.id * 28}px)` }}
+                  className={`w-full flex items-baseline gap-3 rounded-lg px-4 py-4 text-left font-semibold ${
+                    selectedLayerId === stage.id ? 'bg-gold text-ink' : viewMode === 'flow' ? 'hover:bg-rail-up' : 'bg-rail-up'
                   }`}
                 >
-                  {[...PIPELINE_STAGES].reverse().map((layer) => {
-                    const Icon = layer.icon;
-                    const isSelected = selectedLayerId === layer.id;
-                    const isPulseActive = isSimulating && activeStep === layer.id;
-
-                    return (
-                      <div
-                        key={layer.id}
-                        onClick={() => setSelectedLayerId(layer.id)}
-                        style={{
-                          transform: `translateZ(${layer.id * 20}px)`
-                        }}
-                        className={`preserve-3d p-3 sm:p-3.5 rounded-2xl cursor-pointer border transition-all duration-300 ${
-                          isSelected
-                            ? 'border-[var(--gold-400)] bg-[var(--navy-850)] ring-1 ring-[var(--gold-400)] shadow-md scale-[1.02]'
-                            : 'border-[var(--surface-border)] bg-[var(--surface-elevated)] hover:border-slate-500'
-                        } ${isPulseActive ? 'ring-2 ring-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.35)]' : ''}`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-[var(--gold-400)]">
-                              <Icon className="h-4 w-4" />
-                            </div>
-                            <div>
-                              <span className="text-xs font-code text-[var(--gold-400)] font-bold block">
-                                Stage {layer.number}
-                              </span>
-                              <h3 className="text-xs sm:text-sm font-bold text-white">
-                                {layer.title}
-                              </h3>
-                            </div>
-                          </div>
-
-                          <span className="text-xs text-[var(--text-muted)] hidden sm:inline">
-                            Select
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right Column: Stage Inspection Details Panel */}
-          <div className="lg:col-span-5 min-w-0 w-full p-5 rounded-2xl bg-[var(--navy-950)] border border-[var(--surface-border)] space-y-3.5">
-            <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <SelectedIcon className="h-4 w-4 text-[var(--gold-400)]" />
-                <h3 className="text-sm font-bold text-white">
-                  {selectedLayer.title}
-                </h3>
-              </div>
-              <span className="text-xs font-code text-[var(--gold-400)] font-bold bg-[var(--gold-500)]/15 px-2 py-0.5 rounded border border-[var(--gold-500)]/30">
-                Stage {selectedLayer.number}
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-300 leading-relaxed font-sans">
-              {selectedLayer.summary}
-            </p>
-
-            {/* Specifications Key-Value List */}
-            <div className="space-y-2">
-              {selectedLayer.specs.map((item, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs">
-                  <strong className="text-[var(--gold-300)] block font-semibold mb-0.5 font-code text-xs">
-                    {item.label}
-                  </strong>
-                  <span className="text-slate-300 block leading-snug">
-                    {item.val}
-                  </span>
-                </div>
+                  <span className="tabular-nums">{stage.number}</span> {stage.title}
+                </button>
               ))}
             </div>
+          </div>
 
-            {/* Expandable Technical Details */}
-            <div className="pt-2 border-t border-[var(--surface-border)]">
-              <button
-                type="button"
-                onClick={() => setShowTechDetails(!showTechDetails)}
-                className="text-xs text-[var(--gold-400)] hover:underline flex items-center gap-1 cursor-pointer font-medium"
-              >
-                <span>{showTechDetails ? 'Hide technical implementation' : 'View technical implementation'}</span>
-                {showTechDetails ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-              </button>
-
-              {showTechDetails && (
-                <div className="mt-2 p-3 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs font-code text-slate-300 leading-relaxed animate-fade-in">
-                  {selectedLayer.techDetails}
+          <div className="bg-wash p-5 sm:p-7 min-w-0">
+            <h3 className="text-xl font-semibold">{selectedLayer.title}</h3>
+            <p className="mt-2">{selectedLayer.summary}</p>
+            <dl className="mt-5 space-y-3">
+              {selectedLayer.specs.map((item) => (
+                <div key={item.label}>
+                  <dt className="font-semibold">{item.label}</dt>
+                  <dd className="text-muted">{item.val}</dd>
                 </div>
-              )}
-            </div>
+              ))}
+            </dl>
+            <details className="mt-4">
+              <summary className="py-2 font-medium">Technical detail</summary>
+              <p className="mt-1 text-[0.9375rem] text-muted">{selectedLayer.techDetails}</p>
+            </details>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ─── 6 Design Decision Architecture Cards ───────────────────── */}
-      <div className="border-t border-[var(--surface-border)] pt-8 mb-10">
-        <div className="mb-5">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)]">
-              Core Engineering Rationale
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-white">
-            Six Critical RAG Design Decisions
-          </h2>
-          <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1 max-w-2xl">
-            Each architectural choice is meant to reduce made-up citations and make answers easier to check.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <section className="mt-14">
+        <h2 className="text-2xl font-bold tracking-tight">Why it is built this way</h2>
+        <p className="mt-2 max-w-[65ch] text-muted">
+          Each choice is meant to reduce made-up citations and make answers easier to check.
+        </p>
+        <div className="mt-5 divide-y divide-line border-y border-line">
           {DESIGN_DECISIONS.map((item, i) => (
-            <div
-              key={i}
-              className="p-5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/30 transition-all flex flex-col justify-between shadow-xs"
-            >
-              <div className="space-y-2.5">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-code font-semibold bg-[var(--gold-500)]/15 text-[var(--gold-300)] border border-[var(--gold-500)]/30">
-                  {item.tag}
-                </span>
-                
-                <h3 className="text-sm font-bold text-white leading-snug">
-                  {item.title}
-                </h3>
-
-                <div className="text-xs space-y-1.5 pt-1">
-                  <div>
-                    <span className="font-semibold text-slate-400 block text-xs uppercase tracking-wider font-code">
-                      What it does:
-                    </span>
-                    <p className="text-slate-300 leading-relaxed">{item.what}</p>
+            <details key={item.title} open={i === 0}>
+              <summary className="py-4 text-lg font-semibold">{item.title}</summary>
+              <div className="pb-6 grid md:grid-cols-3 gap-x-8 gap-y-4">
+                {[['What it does', item.what], ['Why', item.why], ['What you get', item.benefit]].map(([label, text]) => (
+                  <div key={label}>
+                    <h3 className="font-semibold text-rail">{label}</h3>
+                    <p className="mt-1 text-[0.9375rem]">{text}</p>
                   </div>
-
-                  <div>
-                    <span className="font-semibold text-slate-400 block text-xs uppercase tracking-wider font-code">
-                      Why it is used:
-                    </span>
-                    <p className="text-slate-300 leading-relaxed">{item.why}</p>
-                  </div>
-                </div>
+                ))}
               </div>
-
-              <div className="mt-4 pt-3 border-t border-[var(--surface-border)]/60 text-xs">
-                <span className="text-xs font-code text-[var(--gold-400)] font-semibold block mb-0.5 uppercase tracking-wider">
-                  User-facing benefit:
-                </span>
-                <p className="text-slate-200 font-medium leading-snug">
-                  {item.benefit}
-                </p>
-              </div>
-            </div>
+            </details>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* ─── Expandable Technical Architecture Specifications ──────── */}
-      <div className="mb-10 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowArchitectureSpecs(!showArchitectureSpecs)}
-          className="w-full px-5 py-4 flex items-center justify-between hover:bg-[var(--surface-elevated)] transition-colors text-left cursor-pointer"
-        >
-          <div className="flex items-center gap-3">
-            <Sliders className="h-5 w-5 text-[var(--gold-400)]" />
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Detailed Technical Specifications & Pipeline Hyperparameters
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                Inspect components, embedding dimensions, scoring formulas, and guardrail policies
-              </p>
-            </div>
-          </div>
-          {showArchitectureSpecs ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-        </button>
-
-        {showArchitectureSpecs && (
-          <div className="p-6 border-t border-[var(--surface-border)] bg-[var(--navy-950)] space-y-6 animate-fade-in">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {TECHNICAL_SPECS.map((group, idx) => (
-                <div key={idx} className="space-y-3">
-                  <h4 className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] border-b border-[var(--surface-border)] pb-1.5">
-                    {group.category}
-                  </h4>
-                  <div className="space-y-2 text-xs">
-                    {group.items.map((spec, sIdx) => (
-                      <div key={sIdx} className="p-2.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)]">
-                        <span className="text-xs font-code text-slate-400 uppercase tracking-wider block font-semibold">
-                          {spec.key}
-                        </span>
-                        <span className="text-slate-200 block mt-0.5 leading-snug">
-                          {spec.value}
-                        </span>
-                      </div>
-                    ))}
+      <details className="mt-14">
+        <summary className="py-2 text-2xl font-bold tracking-tight">Technical specifications</summary>
+        <div className="mt-4 space-y-8">
+          {TECHNICAL_SPECS.map((group) => (
+            <section key={group.category}>
+              <h3 className="text-lg font-semibold">{group.category}</h3>
+              <dl className="mt-2 divide-y divide-line border-y border-line">
+                {group.items.map((spec) => (
+                  <div key={spec.key} className="py-2.5 sm:grid sm:grid-cols-[14rem_1fr] gap-4">
+                    <dt className="font-medium">{spec.key}</dt>
+                    <dd className="text-muted">{spec.value}</dd>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ─── Bottom CTA Action Banner ──────────────────────────────── */}
-      <div className="p-6 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div>
-          <h3 className="text-base font-bold text-white">
-            Ready to test statutory research?
-          </h3>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Submit a query in the Workspace and inspect the citation check.
-          </p>
+                ))}
+              </dl>
+            </section>
+          ))}
         </div>
+      </details>
 
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[var(--gold-500)] to-[var(--gold-400)] text-[var(--navy-950)] font-bold text-xs sm:text-sm hover:brightness-105 transition-all shrink-0 cursor-pointer shadow-sm"
-        >
-          <span>Open Legal Workspace</span>
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+      <div className="mt-14 flex flex-wrap items-center gap-4">
+        <Link to="/" className="btn btn-primary h-11 px-5">Ask a question</Link>
+        <p className="text-muted">Then open a citation to see the check for yourself.</p>
       </div>
     </div>
   );

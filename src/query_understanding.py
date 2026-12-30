@@ -135,6 +135,7 @@ _PROCEDURE_SECTIONS = [
     (r"\barrest", "35"),
     (r"\banticipatory bail\b", "482"),
     (r"(?<!anticipatory )\bbail\b", "480"),
+    (r"\binvestigat", "176"),
     (r"\bcharge ?sheet", "193"),
 ]
 
