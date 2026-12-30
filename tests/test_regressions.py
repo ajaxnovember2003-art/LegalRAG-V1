@@ -550,6 +550,7 @@ class QuestionsAcrossActs(unittest.TestCase):
             "How do I file an FIR for theft?": ("BNSS", "173"),
             "Can police arrest a person for murder without a warrant?": ("BNSS", "35"),
             "Can a person accused of murder get bail?": ("BNSS", "480"),
+            "What is the punishment for murder and how do police investigate it?": ("BNSS", "176"),
         }.items():
             self.assertIn(expected, self.sections(question), question)
             self.assertIn("BNS", analyze_legal_query(question).search_acts, question)
@@ -577,6 +578,12 @@ class QuestionsAcrossActs(unittest.TestCase):
         )
         proofs = verify_answer("Can police arrest for murder?", answer, arrest)["proofs"]
         self.assertEqual([p["statute_code"] for p in proofs], ["bnss-2023"] * 2)
+
+    def test_passages_from_two_acts_say_which_act_each_is(self):
+        prompt = AnswerGenerator.build_prompt(None, "How do police investigate murder?", MURDER + FIR)
+        self.assertIn("Act: Bharatiya Nyaya Sanhita, 2023 (BNS)", prompt)
+        self.assertIn("Act: Bharatiya Nagarik Suraksha Sanhita, 2023 (BNSS)", prompt)
+        self.assertNotIn("Act: Bharatiya", AnswerGenerator.build_prompt(None, "Zero FIR?", FIR))
 
     def test_naming_one_act_keeps_the_search_in_it(self):
         for question in ("Punishment for filing a false FIR under BNS", "What is the first punishment for theft under BNS?"):

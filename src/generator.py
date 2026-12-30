@@ -11,6 +11,7 @@ from google import genai
 from google.genai import types
 
 from src.statute_service import statute_service
+from src.verifier import get_statute_info
 
 # The browser gives up after 120 s, so stop early enough to return the fallback.
 CALL_TIMEOUT_SECONDS = 40
@@ -47,6 +48,8 @@ class AnswerGenerator:
     def build_prompt(self, question, results):
 
         evidence_blocks = []
+        # Only for mixed Acts: with one Act, naming it made answers cite sections the passage merely mentions.
+        name_acts = len({result.get("source") for result in results}) > 1
 
         for index, result in enumerate(
             results,
@@ -69,6 +72,8 @@ class AnswerGenerator:
                 page_text = f"Pages {page_start}-{page_end}"
 
             source_name = result.get("source", "Unknown Source")
+            act = get_statute_info(source_name)
+            act_text = f"Act: {act['full_name']} ({act['short_name'].split()[0]})\n" if name_acts else ""
 
             opening_text = "".join(
                 f"[Section {number} continues here]\n"
@@ -79,7 +84,7 @@ class AnswerGenerator:
 
             evidence_blocks.append(
                 f"""--- EVIDENCE ITEM {index} ---
-Source Document: {source_name}
+{act_text}Source Document: {source_name}
 PDF Location: {page_text}
 Chunk Identifier: {result.get('chunk_id', 'N/A')}
 {replaces_text}Content:
