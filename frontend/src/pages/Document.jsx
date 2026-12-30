@@ -1,38 +1,20 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { 
-  Search, 
-  ArrowRight, 
-  ShieldCheck, 
-  BookOpen, 
-  Copy, 
-  Check, 
-  History, 
-  Scale, 
-  FileText, 
-  ExternalLink,
-  ChevronRight,
-  ChevronLeft,
-  Filter,
-  RefreshCw,
-  X,
-  ArrowRightLeft,
-  Sparkles,
-  Info
-} from 'lucide-react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, X } from 'lucide-react';
 import { getStatutes, getStatuteSections, getHistoricalMappings, getSectionDetail } from '../services/api';
 import Modal from '../components/Modal';
+import { actKey } from '../utils/formatters';
 
 const PAGE_SIZE = 60;
 
 const QUICK_TOPIC_FILTERS = [
-  { label: 'All Provisions', query: '' },
-  { label: 'Definitions (Sec 2)', query: 'Section 2' },
-  { label: 'Offences Against Body', query: 'murder' },
-  { label: 'Property & Cheating', query: 'theft' },
-  { label: 'Bail & Custody', query: 'bail' },
-  { label: 'Electronic Records', query: 'electronic' },
-  { label: 'Arrest & FIR', query: 'arrest' }
+  { label: 'All topics', query: '' },
+  { label: 'Definitions', query: 'Section 2' },
+  { label: 'Murder', query: 'murder' },
+  { label: 'Theft', query: 'theft' },
+  { label: 'Bail', query: 'bail' },
+  { label: 'Electronic records', query: 'electronic' },
+  { label: 'Arrest', query: 'arrest' }
 ];
 
 export default function Document({ onSelectQuery }) {
@@ -109,10 +91,12 @@ export default function Document({ onSelectQuery }) {
         if (!isCancelled) {
           setLoadMoreFailed(false);
           setSectionsData(res);
+          setError(null);
         }
       } catch (err) {
         if (!isCancelled) {
           console.error('Error fetching sections:', err);
+          setError('The Acts could not be loaded. Check that the backend is running, then refresh this page.');
         }
       } finally {
         if (!isCancelled) {
@@ -191,7 +175,7 @@ export default function Document({ onSelectQuery }) {
   // Press / to focus search
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === '/' && !inspectSection && document.activeElement !== searchInputRef.current) {
+      if (e.key === '/' && !inspectSection && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) {
         e.preventDefault();
         searchInputRef.current?.focus();
       }
@@ -203,7 +187,7 @@ export default function Document({ onSelectQuery }) {
   const handleCopyCitation = (sec) => {
     const citation = `Section ${sec.section_number}, ${sec.statute_name || sec.statute_short} (${sec.gazette_page || 'page not available'})`;
     navigator.clipboard.writeText(citation);
-    setCopiedSection(sec.section_number);
+    setCopiedSection(`${sec.statute_code}-${sec.section_number}`);
     setTimeout(() => setCopiedSection(null), 2000);
   };
 
@@ -272,586 +256,308 @@ export default function Document({ onSelectQuery }) {
     if (statutes.length > 0) {
       return statutes.reduce((sum, act) => sum + (act.cataloged_sections_count || 0), 0);
     }
-    return 1059;
+    return null;
   }, [statutes]);
 
-  return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 animate-fade-in text-[var(--text-primary)]">
-      
-      {/* ─── Compact Header ────────────────────────────────────────── */}
-      <div className="mb-6 border-b border-[var(--surface-border)] pb-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] px-2 py-0.5 rounded bg-[var(--gold-500)]/12 border border-[var(--gold-500)]/20">
-                BNS • BNSS • BSA
-              </span>
-              <span className="text-xs text-[var(--text-muted)] font-code">
-                {totalCatalogedCount} Indexed Sections
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Statutes Directory & Historical Concordance
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 max-w-2xl leading-relaxed">
-              Explore statutory provisions and transition mappings across Bharatiya Nyaya Sanhita (BNS), BNSS, and BSA 2023.
-            </p>
-          </div>
+  const clearSearch = () => {
+    setSearchQuery('');
+    setActiveTopicFilter('');
+  };
 
-          {/* Tab Switcher */}
-          <div className="flex items-center p-1 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] shrink-0 self-start sm:self-center">
-            <button
-              onClick={() => setActiveTab('sections')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'sections'
-                  ? 'bg-[var(--gold-500)] text-[var(--navy-950)] shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Statutory Sections</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('mappings')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'mappings'
-                  ? 'bg-[var(--gold-500)] text-[var(--navy-950)] shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <History className="h-3.5 w-3.5" />
-              <span>Historical Concordance</span>
-            </button>
-          </div>
+  const history = inspectSection?.historical_mapping;
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[1.75rem] sm:text-3xl font-bold tracking-tight">The three Acts</h1>
+          <p className="mt-2 max-w-[60ch] text-muted">
+            Read {totalCatalogedCount ? `${totalCatalogedCount} listed` : 'the'} sections, or find which new section replaced an old one.
+          </p>
+        </div>
+        <div className="flex gap-2" role="group" aria-label="View">
+          <button type="button" aria-pressed={activeTab === 'sections'} onClick={() => setActiveTab('sections')} className="btn">Sections</button>
+          <button type="button" aria-pressed={activeTab === 'mappings'} onClick={() => setActiveTab('mappings')} className="btn">Old law to new</button>
         </div>
       </div>
 
-      {/* ─── Refined Act Selector Segmented Cards ───────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mb-6" role="tablist" aria-label="Filter by Criminal Statute">
-        <button
-          onClick={() => {
-            setSelectedStatute('all');
-            navigate('/statutes');
-          }}
-          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden ${
-            selectedStatute === 'all'
-              ? 'bg-[var(--surface-elevated)] border-[var(--gold-400)] shadow-md ring-1 ring-[var(--gold-400)]/40'
-              : 'bg-[var(--surface-secondary)] border-[var(--surface-border)] hover:border-slate-500'
-          }`}
-          role="tab"
-          aria-selected={selectedStatute === 'all'}
-        >
-          {selectedStatute === 'all' && (
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[var(--gold-400)]" />
-          )}
-          <div className="flex items-center justify-between text-xs mb-1">
-            <span className="font-bold text-[var(--gold-400)]">All Sanhitas</span>
-            <span className="font-code text-xs text-slate-400 bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
-              All Acts
-            </span>
-          </div>
-          <p className="text-xs text-white font-semibold truncate">Comprehensive Corpus</p>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">BNS • BNSS • BSA (2023)</p>
-        </button>
-
-        {statutes.map((act) => {
+      {/* Act picker: the chosen Act is solid, the rest are tinted. */}
+      <div className="mt-6 grid grid-cols-2 lg:grid-cols-[0.7fr_1fr_1.2fr_1fr] gap-px rounded-xl overflow-hidden" role="group" aria-label="Choose an Act">
+        {[{ code: 'all', short_name: 'All', full_name: 'All three Acts' }, ...statutes].map((act) => {
           const isSelected = selectedStatute === act.code;
           return (
             <button
               key={act.code}
+              type="button"
+              data-act={actKey(act.code)}
+              aria-pressed={isSelected}
               onClick={() => {
                 setSelectedStatute(act.code);
-                navigate(`/statutes/${act.code}`);
+                navigate(act.code === 'all' ? '/statutes' : `/statutes/${act.code}`);
               }}
-              className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden ${
-                isSelected
-                  ? 'bg-[var(--surface-elevated)] border-[var(--gold-400)] shadow-md ring-1 ring-[var(--gold-400)]/40'
-                  : 'bg-[var(--surface-secondary)] border-[var(--surface-border)] hover:border-slate-500'
+              className={`p-4 text-left transition-colors focus-visible:-outline-offset-4 ${
+                isSelected ? 'on-colour bg-(--act) text-white' : 'bg-(--act-wash) hover:brightness-95'
               }`}
-              role="tab"
-              aria-selected={isSelected}
             >
-              {isSelected && (
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-[var(--gold-400)]" />
+              <span className={`block text-lg font-bold ${isSelected ? '' : 'text-(--act)'}`}>{act.short_name}</span>
+              <span className="block text-sm leading-snug">{act.full_name}</span>
+              {act.replaces && <span className="block mt-1 text-sm">Replaced the {act.replaces}</span>}
+              {act.cataloged_sections_count != null && (
+                <span className="block mt-1 text-sm font-medium">{act.cataloged_sections_count} sections</span>
               )}
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-bold text-[var(--gold-400)]">{act.short_name}</span>
-                <span className="font-code text-xs text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 font-semibold">
-                  {act.cataloged_sections_count} sections
-                </span>
-              </div>
-              <h3 className="text-xs font-bold text-white truncate">{act.full_name}</h3>
-              <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{act.replaces}</p>
             </button>
           );
         })}
       </div>
 
-      {/* ─── TAB 1: Statutory Sections Explorer ─────────────────────── */}
+      {error && <p role="alert" className="mt-4 rounded-lg warn p-4">{error}</p>}
+
       {activeTab === 'sections' && (
-        <section aria-label="Statutory Section Catalog">
-          {/* Search bar & quick filter pills */}
-          <div className="space-y-3 mb-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setActiveTopicFilter('');
+        <section aria-label="Sections" className="mt-6">
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setActiveTopicFilter('');
+            }}
+            placeholder="Section number, title or word, such as 103 or bail"
+            aria-label="Search sections"
+            className="field h-12 text-base"
+          />
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Topics">
+            {QUICK_TOPIC_FILTERS.map((topic) => {
+              const isActive = activeTopicFilter === topic.label || (!activeTopicFilter && searchQuery === topic.query);
+              return (
+                <button
+                  key={topic.label}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setSearchQuery(topic.query);
+                    setActiveTopicFilter(topic.label);
                   }}
-                  placeholder="Search by section number (e.g. 103, 173, 2(28)), title, or legal keyword..."
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[var(--gold-400)] focus:ring-1 focus:ring-[var(--gold-400)]/30 transition-all"
-                />
-                {searchQuery ? (
-                  <button
-                    onClick={() => {
-                      setSearchQuery('');
-                      setActiveTopicFilter('');
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
-                    title="Clear search"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-code text-slate-400 border border-[var(--surface-border)] rounded px-1.5 py-0.5 hidden sm:inline-block">
-                    /
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 text-xs font-code text-[var(--text-muted)] shrink-0 self-end sm:self-auto">
-                {isSearching && (
-                  <span className="flex items-center gap-1.5 text-amber-400">
-                    <RefreshCw className="h-3 w-3 animate-spin" />
-                    <span>Searching...</span>
-                  </span>
-                )}
-                <span role="status">{sectionsData.total} {sectionsData.total === 1 ? 'section' : 'sections'} found</span>
-                {searchQuery && (
-                  <button
-                    onClick={() => {
-                      setSearchQuery('');
-                      setActiveTopicFilter('');
-                    }}
-                    className="text-[var(--gold-400)] hover:underline cursor-pointer ml-1"
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Quick Topic Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs select-none">
-              <span className="text-xs font-code text-[var(--text-muted)] uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
-                <Filter className="h-3 w-3" /> Quick filters:
-              </span>
-              {QUICK_TOPIC_FILTERS.map((topic, i) => {
-                const isActive = activeTopicFilter === topic.label || (!activeTopicFilter && searchQuery === topic.query);
-                return (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      setSearchQuery(topic.query);
-                      setActiveTopicFilter(topic.label);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors cursor-pointer text-xs ${
-                      isActive
-                        ? 'bg-[var(--gold-500)]/20 text-[var(--gold-300)] border border-[var(--gold-500)]/40 font-semibold'
-                        : 'bg-[var(--surface-secondary)] text-slate-400 hover:text-white border border-[var(--surface-border)]'
-                    }`}
-                  >
-                    {topic.label}
-                  </button>
-                );
-              })}
-            </div>
+                  className="btn"
+                >
+                  {topic.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Sections Responsive Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <p role="status" className="mt-5 text-sm text-muted">
+            {isSearching ? 'Searching...' : !error && `${sectionsData.total} ${sectionsData.total === 1 ? 'section' : 'sections'} found`}
+          </p>
+
+          <ul className="mt-2 divide-y divide-line border-y border-line">
             {sectionsData.sections.map((sec) => (
-              <article
+              <li
                 key={`${sec.statute_code}-${sec.section_number}`}
-                className="p-4 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/40 transition-all flex flex-col justify-between group shadow-xs hover:shadow-md"
+                data-act={actKey(sec.statute_code)}
+                className="flex items-start gap-1 hover:bg-(--act-wash)"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-code text-xs font-bold text-[var(--gold-400)] bg-[var(--gold-500)]/12 px-2 py-0.5 rounded border border-[var(--gold-500)]/20">
-                      Section {sec.section_number}
-                    </span>
-                    <span className="text-xs font-code text-[var(--text-muted)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
-                      {sec.statute_short}
-                    </span>
-                  </div>
-
-                  <h3 className="text-xs sm:text-sm font-bold text-white mb-2 line-clamp-1 group-hover:text-[var(--gold-300)] transition-colors">
-                    {sec.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed font-sans mb-3">
-                    "{sec.excerpt}"
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-[var(--surface-border)]/60 flex items-center justify-between text-xs">
-                  <span className="text-xs font-code text-slate-400">
-                    {sec.gazette_page || 'Page not available'}
+                <button
+                  type="button"
+                  onClick={() => setInspectSection(sec)}
+                  className="flex-1 min-w-0 sm:grid sm:grid-cols-[5.5rem_1fr] gap-4 rounded-lg px-2 py-4 text-left focus-visible:-outline-offset-2"
+                >
+                  <span className="flex sm:block items-baseline gap-2 text-(--act)">
+                    <span className="block text-xl font-bold tabular-nums leading-tight">{sec.section_number}</span>
+                    <span className="block text-sm font-medium">{sec.statute_short.replace(' 2023', '')}</span>
                   </span>
-                  
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => handleCopyCitation(sec)}
-                      className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-[var(--navy-800)] transition-colors cursor-pointer"
-                      title="Copy legal citation"
-                      aria-label="Copy citation"
-                    >
-                      {copiedSection === sec.section_number ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                    <button
-                      onClick={() => setInspectSection(sec)}
-                      className="text-xs font-bold text-[var(--gold-400)] hover:text-[var(--gold-300)] flex items-center gap-1 cursor-pointer px-2 py-1 rounded bg-[var(--gold-500)]/10 hover:bg-[var(--gold-500)]/20 transition-colors"
-                    >
-                      <span>Read full</span>
-                      <ChevronRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              </article>
+                  <span className="block min-w-0">
+                    <span className="block font-semibold">{sec.title}</span>
+                    <span className="mt-1 line-clamp-2 text-[0.9375rem] text-muted">{sec.excerpt}</span>
+                    <span className="block mt-1 text-sm text-muted">{sec.gazette_page || 'Page not available'}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyCitation(sec)}
+                  title="Copy citation"
+                  aria-label={`Copy citation for Section ${sec.section_number}, ${sec.statute_short}`}
+                  className="btn btn-icon mt-3 mr-1 shrink-0"
+                >
+                  {copiedSection === `${sec.statute_code}-${sec.section_number}` ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
 
           {sectionsData.sections.length < sectionsData.total && (
-            <div className="mt-6 text-center text-xs text-[var(--text-muted)] space-y-2">
-              <p>Showing {sectionsData.sections.length} of {sectionsData.total} sections</p>
-              {loadMoreFailed && <p role="alert" className="text-amber-300">Could not load more sections. Please try again.</p>}
-              <button
-                type="button"
-                onClick={handleLoadMore}
-                disabled={loadingMore || isSearching}
-                className="px-5 py-2 rounded-xl bg-[var(--navy-800)] text-sm text-[var(--gold-400)] border border-[var(--gold-500)]/30 hover:bg-[var(--navy-750)] disabled:opacity-60 cursor-pointer"
-              >
+            <div className="mt-6 text-center">
+              <p className="text-sm text-muted">Showing {sectionsData.sections.length} of {sectionsData.total} sections</p>
+              {loadMoreFailed && <p role="alert" className="mt-2 text-warn">Could not load more sections. Please try again.</p>}
+              <button type="button" onClick={handleLoadMore} disabled={loadingMore || isSearching} className="btn mt-3">
                 {loadingMore ? 'Loading...' : 'Load more'}
               </button>
             </div>
           )}
 
-          {sectionsData.sections.length === 0 && !isSearching && (
-            <div className="p-12 text-center rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-[var(--text-muted)] space-y-3">
-              <BookOpen className="h-8 w-8 mx-auto text-slate-400" />
-              <p className="text-slate-200 font-medium">No statutory sections match your current query.</p>
-              <p className="text-xs text-slate-400">
-                Try searching by a section number (e.g. 103, 173), general term (e.g. murder, theft, bail), or clear the search filter.
-              </p>
+          {sectionsData.sections.length === 0 && !isSearching && !error && (
+            <div className="py-12 text-center">
+              <p className="font-medium">No sections match.</p>
+              <p className="mt-1 text-muted">Try a section number such as 103, or a word such as theft or bail.</p>
               <button
+                type="button"
                 onClick={() => {
-                  setSearchQuery('');
-                  setActiveTopicFilter('');
+                  clearSearch();
                   setSelectedStatute('all');
                 }}
-                className="mt-2 px-4 py-1.5 rounded-lg bg-[var(--navy-800)] text-xs text-[var(--gold-400)] border border-[var(--gold-500)]/30 hover:bg-[var(--navy-750)] cursor-pointer"
+                className="btn mt-4"
               >
-                Clear all filters
+                Clear search
               </button>
             </div>
           )}
         </section>
       )}
 
-      {/* ─── TAB 2: Historical Concordance Tables ────────────────────── */}
       {activeTab === 'mappings' && (
-        <section className="space-y-4" aria-label="Historical Statutory Concordance">
-          {/* Concordance Header Banner */}
-          <div className="p-4 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-slate-300 flex items-start gap-3">
-            <Info className="h-5 w-5 text-[var(--gold-400)] shrink-0 mt-0.5" />
-            <div className="leading-relaxed">
-              <strong className="text-white">Old and new law:</strong> The 2023 criminal codes repeal the Indian Penal Code (1860), Code of Criminal Procedure (1973), and Indian Evidence Act (1872). Below are matching sections with short notes. Check them against the Acts before relying on them.
-            </div>
+        <section aria-label="Old law to new" className="mt-6">
+          <p className="max-w-[70ch] text-muted">
+            The 2023 Acts repeal the Indian Penal Code (1860), Code of Criminal Procedure (1973) and Indian Evidence Act (1872). These are matching sections with short notes. Check them against the Acts before relying on them.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <input
+              type="search"
+              value={concordanceSearch}
+              onChange={(e) => setConcordanceSearch(e.target.value)}
+              placeholder="Old or new section, such as 302 or 103"
+              aria-label="Search old and new sections"
+              className="field flex-1 min-w-64"
+            />
+            {[
+              { label: 'All', val: 'ALL' },
+              { label: 'Direct match', val: 'DIRECT_CORRESPONDENCE' },
+              { label: 'Changed', val: 'SUBSTANTIVELY_MODIFIED' },
+              { label: 'New', val: 'NEW_PROVISION' },
+            ].map((option) => (
+              <button
+                key={option.val}
+                type="button"
+                aria-pressed={concordanceTypeFilter === option.val}
+                onClick={() => setConcordanceTypeFilter(option.val)}
+                className="btn"
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
 
-          {/* Concordance Search and Category Filters */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={concordanceSearch}
-                onChange={(e) => setConcordanceSearch(e.target.value)}
-                placeholder="Search IPC/CrPC or BNS section (e.g. 302, 103, 420)..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-[var(--gold-400)]"
-              />
-              {concordanceSearch && (
-                <button
-                  onClick={() => setConcordanceSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* Correspondence Type Filter Tabs */}
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs overflow-x-auto">
-              {[
-                { label: 'All Transitions', val: 'ALL' },
-                { label: 'Direct', val: 'DIRECT_CORRESPONDENCE' },
-                { label: 'Modified', val: 'SUBSTANTIVELY_MODIFIED' },
-                { label: 'New Law', val: 'NEW_PROVISION' },
-              ].map((tab) => (
-                <button
-                  key={tab.val}
-                  onClick={() => setConcordanceTypeFilter(tab.val)}
-                  className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-colors cursor-pointer text-xs ${
-                    concordanceTypeFilter === tab.val
-                      ? 'bg-[var(--gold-500)] text-[var(--navy-950)] font-bold shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Concordance Items Grid */}
-          <div className="grid grid-cols-1 gap-3.5">
-            {filteredMappings.map((map, idx) => {
-              const isDirect = map.correspondence === 'DIRECT_CORRESPONDENCE';
-              const isNew = map.correspondence === 'NEW_PROVISION';
-
-              return (
-                <article
-                  key={idx}
-                  className="p-5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/30 transition-all shadow-xs"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-[var(--surface-border)] pb-3">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-code font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                        isDirect
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                          : isNew
-                          ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                      }`}>
-                        {map.correspondence_label}
-                      </span>
-                      <span className="text-xs font-code text-[var(--text-muted)]">
-                        {map.new_statute} Transition
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        onSelectQuery && onSelectQuery(`Explain how ${map.new_statute} Section ${map.new_section} compares to ${map.old_statute} Section ${map.old_section}.`);
-                        navigate('/');
-                      }}
-                      className="text-xs font-bold text-[var(--gold-400)] hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-                    >
-                      <span>Analyze difference in Workspace</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
+          <ul className="mt-5 divide-y divide-line border-y border-line">
+            {filteredMappings.map((map, idx) => (
+              <li key={idx} data-act={actKey(map.statute_code)} className="py-5">
+                <div className="grid sm:grid-cols-[1fr_auto_1fr] items-center gap-x-5 gap-y-2">
+                  <div className="text-muted">
+                    <p className="font-semibold">{map.old_statute} Section {map.old_section}</p>
+                    <p className="text-[0.9375rem]">{map.old_title}</p>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
-                    {/* New Law */}
-                    <div className="p-3.5 rounded-xl bg-[var(--navy-950)] border border-[var(--gold-500)]/25">
-                      <span className="text-xs font-code uppercase text-[var(--gold-400)] font-bold block mb-1">
-                        Enacted Law (2023)
-                      </span>
-                      <h4 className="text-sm font-bold text-white">
-                        {map.new_statute} Section {map.new_section}
-                      </h4>
-                      <p className="text-xs text-slate-300 mt-0.5">
-                        {map.new_title}
-                      </p>
-                    </div>
-
-                    {/* Old Law */}
-                    <div className="p-3.5 rounded-xl bg-[var(--navy-900)] border border-[var(--surface-border)]">
-                      <span className="text-xs font-code uppercase text-slate-400 font-bold block mb-1">
-                        Repealed Colonial Law
-                      </span>
-                      <h4 className="text-sm font-bold text-slate-200">
-                        {map.old_statute} Section {map.old_section}
-                      </h4>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {map.old_title}
-                      </p>
-                    </div>
+                  <ArrowRight className="h-5 w-5 rotate-90 sm:rotate-0 text-(--act)" aria-label="is now" />
+                  <div>
+                    <p className="font-semibold text-(--act)">{map.new_statute} Section {map.new_section}</p>
+                    <p className="text-[0.9375rem]">{map.new_title}</p>
                   </div>
-
-                  <p className="text-xs text-slate-300 leading-relaxed font-sans bg-[var(--navy-950)]/70 p-3 rounded-lg border border-[var(--surface-border)]/50">
-                    <strong className="text-[var(--gold-400)]">Substantive Analysis: </strong>
-                    {map.notes}
-                  </p>
-                </article>
-              );
-            })}
-
-            {filteredMappings.length === 0 && (
-              <div className="p-10 text-center rounded-2xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] text-xs sm:text-sm text-[var(--text-muted)] space-y-2">
-                <History className="h-7 w-7 mx-auto text-slate-400" />
-                <p>No historical transition mappings match your search.</p>
+                </div>
+                <p className="mt-3 max-w-[75ch] text-[0.9375rem]">
+                  <span className="font-semibold">{map.correspondence_label}.</span> {map.notes}
+                </p>
                 <button
+                  type="button"
                   onClick={() => {
-                    setConcordanceSearch('');
-                    setConcordanceTypeFilter('ALL');
+                    onSelectQuery && onSelectQuery(`Explain how ${map.new_statute} Section ${map.new_section} compares to ${map.old_statute} Section ${map.old_section}.`);
+                    navigate('/');
                   }}
-                  className="text-xs text-[var(--gold-400)] hover:underline cursor-pointer"
+                  className="link mt-2 py-1 text-[0.9375rem]"
                 >
-                  Clear concordance search
+                  Ask how they differ
                 </button>
-              </div>
-            )}
-          </div>
+              </li>
+            ))}
+          </ul>
+
+          {filteredMappings.length === 0 && (
+            <div className="py-12 text-center">
+              <p className="font-medium">No old or new sections match.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setConcordanceSearch('');
+                  setConcordanceTypeFilter('ALL');
+                }}
+                className="btn mt-4"
+              >
+                Clear search
+              </button>
+            </div>
+          )}
         </section>
       )}
 
-      {/* ─── Detailed Section Inspection Modal ─────────────────────── */}
       {inspectSection && (
         <Modal
           onClose={closeInspect}
-          className="flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
+          className="flex items-center justify-center p-3 sm:p-6 bg-ink/60"
           aria-labelledby="modal-section-title"
         >
-          <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-[var(--surface-primary)] border border-[var(--surface-border)] shadow-2xl overflow-hidden animate-fade-in">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--surface-border)] bg-[var(--surface-secondary)]">
-              <div>
-                <span className="text-xs font-code font-bold text-[var(--gold-400)]">
-                  {inspectSection.statute_short} • Section {inspectSection.section_number}
-                </span>
-                <h2 id="modal-section-title" className="text-lg font-bold text-white mt-0.5">
-                  {inspectSection.title}
+          <div data-act={actKey(inspectSection.statute_code)} className="w-full max-w-3xl max-h-full flex flex-col rounded-xl bg-white overflow-hidden">
+            <div className="on-colour flex items-start justify-between gap-3 bg-(--act) text-white pl-6 pr-3 py-4">
+              <div className="min-w-0">
+                <h2 id="modal-section-title" className="text-xl font-bold">
+                  Section {inspectSection.section_number}, {inspectSection.statute_short}
                 </h2>
+                <p className="mt-0.5">{inspectSection.title}</p>
               </div>
-              <button
-                onClick={closeInspect}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[var(--navy-900)] cursor-pointer transition-colors"
-                aria-label="Close modal"
-              >
+              <button type="button" onClick={closeInspect} aria-label="Close section" className="h-11 w-11 shrink-0 grid place-items-center rounded-lg hover:bg-white/20">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-4">
-              {/* Metadata Bar */}
-              <div className="flex flex-wrap items-center gap-3 text-xs font-code text-[var(--text-muted)] bg-[var(--navy-950)] p-3 rounded-xl border border-[var(--surface-border)]">
-                <span>PDF location: {inspectSection.gazette_page || 'Not available'}</span>
-                <span>•</span>
-                <span>Chunk ID: #{inspectSection.chunk_id ?? 'N/A'}</span>
-                <span>•</span>
-                <span>Source File: {inspectSection.source_file || inspectSection.statute_code}</span>
-              </div>
-
-              {/* Historical Equivalence Callout */}
-              {inspectSection.historical_mapping && (
-                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
-                  <div className="flex items-center gap-2 mb-1">
-                    <ArrowRightLeft className="h-3.5 w-3.5 text-amber-400" />
-                    <strong>Historical Equivalence: </strong>
-                  </div>
-                  Replaces {inspectSection.historical_mapping.old_statute} Section {inspectSection.historical_mapping.old_section} ({inspectSection.historical_mapping.correspondence_label}).
-                  {inspectSection.historical_mapping.notes && (
-                    <p className="mt-1 text-slate-300 text-xs leading-relaxed">
-                      {inspectSection.historical_mapping.notes}
-                    </p>
-                  )}
+            <div tabIndex={0} aria-label="Section text" className="flex-1 min-h-0 overflow-y-auto px-6 py-5 focus-visible:-outline-offset-2">
+              {history && (
+                <div className="mb-5 rounded-lg bg-(--act-wash) p-4 text-[0.9375rem]">
+                  <p className="font-semibold">
+                    Replaces {history.old_statute} Section {history.old_section} ({history.correspondence_label})
+                  </p>
+                  {history.notes && <p className="mt-1">{history.notes}</p>}
                 </div>
               )}
-
-              {/* Verbatim Statutory Excerpt */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-code uppercase tracking-wider text-[var(--gold-400)] font-bold">
-                    Statutory Text From Source PDF
-                  </span>
-                  <button
-                    onClick={() => handleCopyModalText(inspectSection.section_text)}
-                    className="flex items-center gap-1 text-xs font-code text-slate-400 hover:text-white transition-colors cursor-pointer"
-                  >
-                    {copiedModalText ? (
-                      <>
-                        <Check className="h-3 w-3 text-emerald-400" />
-                        <span className="text-emerald-400">Copied text</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        <span>Copy text</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                
-                <div className="p-4 rounded-xl bg-[var(--navy-950)] border border-[var(--surface-border)] text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap select-text statutory-blockquote">
-                  {inspectSection.section_text}
-                </div>
-                {inspectSection.may_include_next && (
-                  <p className="mt-2 text-xs text-amber-300">This extract may run into the next section.</p>
-                )}
-              </div>
+              <p className="max-w-[72ch] whitespace-pre-wrap">{inspectSection.section_text}</p>
+              {inspectSection.may_include_next && (
+                <p className="mt-3 text-warn">This extract may run into the next section.</p>
+              )}
+              <p className="mt-5 text-sm text-muted break-words">
+                {inspectSection.gazette_page || 'Page not available'}, {inspectSection.source_file || inspectSection.statute_code}
+                {inspectSection.chunk_id != null && `, chunk ${inspectSection.chunk_id}`}
+              </p>
             </div>
 
-            {/* Modal Footer with Actions and Prev/Next Navigation */}
-            <div className="px-6 py-4 border-t border-[var(--surface-border)] bg-[var(--surface-secondary)] flex flex-col sm:flex-row items-center justify-between gap-3">
-              {/* Prev / Next navigation buttons */}
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => handleNavigateSection('prev')}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] text-xs text-slate-300 hover:text-white hover:bg-[var(--navy-800)] border border-[var(--surface-border)] cursor-pointer transition-colors"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>Prev</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigateSection('next')}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] text-xs text-slate-300 hover:text-white hover:bg-[var(--navy-800)] border border-[var(--surface-border)] cursor-pointer transition-colors"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2 self-end sm:self-auto">
-                <button
-                  onClick={() => handleCopyCitation(inspectSection)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] text-xs text-slate-300 hover:text-white border border-[var(--surface-border)] cursor-pointer transition-colors"
-                >
-                  {copiedSection === inspectSection.section_number ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  <span>{copiedSection === inspectSection.section_number ? 'Citation Copied' : 'Copy Citation'}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    const q = `Explain Section ${inspectSection.section_number} of ${inspectSection.statute_short} (${inspectSection.title}) in detail.`;
-                    setInspectSection(null);
-                    onSelectQuery && onSelectQuery(q);
-                    navigate('/');
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[var(--gold-500)] to-[var(--gold-400)] text-[var(--navy-950)] text-xs font-bold hover:brightness-105 cursor-pointer transition-all shadow-xs"
-                >
-                  <span>Research in Workspace</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 sm:px-6 py-3">
+              <button type="button" onClick={() => handleNavigateSection('prev')} aria-label="Previous section" className="btn">
+                <ChevronLeft className="h-4 w-4" /> Previous
+              </button>
+              <button type="button" onClick={() => handleNavigateSection('next')} aria-label="Next section" className="btn">
+                Next <ChevronRight className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => handleCopyModalText(inspectSection.section_text)} className="btn sm:ml-auto">
+                {copiedModalText ? 'Copied' : 'Copy text'}
+              </button>
+              <button type="button" onClick={() => handleCopyCitation(inspectSection)} className="btn">
+                {copiedSection === `${inspectSection.statute_code}-${inspectSection.section_number}` ? 'Copied' : 'Copy citation'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const q = `Explain Section ${inspectSection.section_number} of ${inspectSection.statute_short} (${inspectSection.title}) in detail.`;
+                  setInspectSection(null);
+                  onSelectQuery && onSelectQuery(q);
+                  navigate('/');
+                }}
+                className="btn btn-primary"
+              >
+                Ask about this section
+              </button>
             </div>
           </div>
         </Modal>

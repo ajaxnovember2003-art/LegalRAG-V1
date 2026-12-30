@@ -82,3 +82,21 @@ export function truncateText(text, maxLength = 200) {
   if (text.length <= maxLength) return text;
   return text.slice(0, maxLength).trimEnd() + '…';
 }
+
+/** "bns-2023" -> "bns", the key for that Act's colour in index.css. */
+export function actKey(statuteCode) {
+  return (statuteCode || '').split('-')[0].toLowerCase();
+}
+
+/** The model writes its headings in capitals; show them as plain sentences. */
+export function sectionHeading(title) {
+  if (title !== title.toUpperCase()) return title;
+  if (/SUMMARY|DIRECT ANSWER/.test(title)) return 'Short answer';
+  if (/STATUTORY PROVISIONS|LAW SAYS/.test(title)) return 'What the law says';
+  const plain = title
+    .replace(/\([^)]*\)/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\b(ipc|crpc|iea|bnss|bns|bsa|fir)\b/g, (word) => word.toUpperCase());
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}

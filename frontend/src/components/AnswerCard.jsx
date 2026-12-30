@@ -1,35 +1,35 @@
-import { 
-  Scale, 
-  Copy, 
-  Check, 
-  Clock, 
-  FileText, 
-  BookOpen, 
-  AlertTriangle, 
-  ThumbsUp, 
-  ThumbsDown, 
-  Printer, 
-  ExternalLink,
-  ChevronDown,
-  ChevronUp,
-  Bookmark,
-  BookmarkCheck,
-  Sparkles,
-  ArrowRight,
-  Info,
-} from 'lucide-react';
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { formatSourceName, formatPageRange } from '../utils/formatters';
+import { AlertTriangle, Bookmark, BookmarkCheck, Check, Copy, FileText, Printer, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { actKey, formatPageRange, formatSourceName, sectionHeading } from '../utils/formatters';
 import Markdown from './Markdown';
 
-export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
-  const [copiedType, setCopiedType] = useState(null); // 'text' | 'markdown' | 'citation'
+const SAVED_KEY = 'legalrag_bookmarks';
+
+function isSaved(question) {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]').some((item) => item.question === question);
+  } catch {
+    return false;
+  }
+}
+
+function CheckLine({ ok, children }) {
+  const Icon = ok ? Check : AlertTriangle;
+  return (
+    <li className={`flex gap-2 ${ok ? '' : 'text-warn'}`}>
+      <Icon className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
+    </li>
+  );
+}
+
+export default function AnswerCard({ result, onSelectQuery, onOpenProof, openProof }) {
+  const [copiedType, setCopiedType] = useState(null); // 'text' | 'markdown'
   const [userRating, setUserRating] = useState(null); // 'up' | 'down'
-  const [isBookmarked, setIsBookmarked] = useState(false);
+  const [isBookmarked, setIsBookmarked] = useState(() => isSaved(result?.question));
   const [showVerificationDetails, setShowVerificationDetails] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
-  const [activeSectionId, setActiveSectionId] = useState(null);
 
   if (!result) return null;
 
@@ -46,15 +46,6 @@ export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
   // Determine Grounding & Verification State honestly
   const isAbstention = Boolean(verification?.is_abstention);
 
-  const isVerified = 
-    !isAbstention && 
-    verification?.overall_status === 'VERIFIED_STATUTORY_TEXT';
-
-  const isPartiallyVerified = 
-    !isAbstention && 
-    !isVerified && 
-    (['PARTIALLY_SUPPORTED', 'UNSUPPORTED_CORPUS', 'CONFLICTING_EVIDENCE'].includes(verification?.overall_status));
-
   const proofs = verification?.proofs || [];
   const quotes = proofs.filter((p) => p.kind === 'quote');
   const matchedQuotes = quotes.filter((p) => p.status === 'found').length;
@@ -69,7 +60,7 @@ export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
   const handleCopyText = () => {
     navigator.clipboard.writeText(answer);
     setCopiedType('text');
-    showToast('Analysis copied to clipboard');
+    showToast('Answer copied');
     setTimeout(() => setCopiedType(null), 2000);
   };
 
@@ -83,7 +74,7 @@ export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
 
     navigator.clipboard.writeText(markdownText);
     setCopiedType('markdown');
-    showToast('Markdown with citations copied');
+    showToast('Answer and sources copied');
     setTimeout(() => setCopiedType(null), 2000);
   };
 
@@ -100,19 +91,19 @@ export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
         const filtered = saved.filter((b) => b.question !== question);
         localStorage.setItem('legalrag_bookmarks', JSON.stringify(filtered));
         setIsBookmarked(false);
-        showToast('Removed from saved research');
+        showToast('Removed from saved questions');
       } else {
         const item = { question, timestamp: new Date().toISOString() };
         localStorage.setItem('legalrag_bookmarks', JSON.stringify([item, ...saved]));
         setIsBookmarked(true);
-        showToast('Saved to research sessions');
+        showToast('Question saved');
       }
+      window.dispatchEvent(new Event('legalrag-saved'));
     } catch {
-      setIsBookmarked(!isBookmarked);
+      showToast('Your browser blocked saving');
     }
   };
 
-  // Parse structured markdown sections into clean visually distinct panels
   const parsedSections = useMemo(() => {
     // Same text, with proof links added by the backend's citation check.
     const text = verification?.annotated_answer ?? answer;
@@ -149,455 +140,199 @@ export default function AnswerCard({ result, onSelectQuery, onOpenProof }) {
     return sections;
   }, [answer, verification]);
 
-  const scrollToSection = (id) => {
-    setActiveSectionId(id);
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ block: 'start' });
-    }
-  };
+  const renderSection = (sec) => (
+    <section key={sec.id} id={sec.id} className="mt-8 first:mt-0 scroll-mt-6">
+      {sec.title && <h2 className="mb-3 text-xl font-semibold">{sectionHeading(sec.title)}</h2>}
+      <Markdown proofs={proofs} onOpenProof={onOpenProof} openProof={openProof}>{sec.content}</Markdown>
+    </section>
+  );
 
-  const renderSection = (sec, idx) => {
-    if (!sec.title) {
-      return (
-        <div 
-          key={idx} 
-          id={sec.id}
-          className="p-5 rounded-xl bg-[var(--surface-secondary)]/80 border border-[var(--surface-border)] text-sm sm:text-base leading-relaxed text-slate-200 font-sans"
-        >
-          <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof}>{sec.content}</Markdown>
-        </div>
-      );
-    }
-
-    const titleUpper = sec.title.toUpperCase();
-    const isSummary = titleUpper.includes('SUMMARY') || titleUpper.includes('DIRECT ANSWER');
-    const isLawSays = titleUpper.includes('STATUTORY PROVISIONS') || titleUpper.includes('LAW SAYS') || titleUpper.includes('OPERATIVE');
-    const isElements = titleUpper.includes('LEGAL ANALYSIS') || titleUpper.includes('ELEMENTS') || titleUpper.includes('CONDITIONS') || titleUpper.includes('EXPLANATION');
-    const isExamples = titleUpper.includes('EXAMPLES') || titleUpper.includes('APPLICATION') || titleUpper.includes('ILLUSTRATION');
-    const isRelated = titleUpper.includes('RELATED') || titleUpper.includes('CONCORDANCE');
-    const isExceptions = titleUpper.includes('EXCEPTIONS') || titleUpper.includes('QUALIFICATIONS');
-    const isLimitations = titleUpper.includes('LIMITATIONS') || titleUpper.includes('UNCERTAINTIES');
-
-    let cardContainerStyles = 'bg-[var(--surface-secondary)]/60 border-[var(--surface-border)]';
-    let headerBadgeStyles = 'badge-neutral';
-
-    if (isSummary) {
-      cardContainerStyles = 'bg-[var(--surface-elevated)] border-[var(--gold-500)]/40 shadow-xs ring-1 ring-[var(--gold-500)]/15';
-      headerBadgeStyles = 'badge-gold font-bold';
-    } else if (isLawSays) {
-      cardContainerStyles = 'bg-[var(--navy-900)] border-[var(--gold-500)]/30 border-l-4 border-l-[var(--gold-400)]';
-      headerBadgeStyles = 'badge-gold font-bold';
-    } else if (isElements) {
-      cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-slate-700/80';
-      headerBadgeStyles = 'badge-neutral text-slate-200';
-    } else if (isExamples) {
-      cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-emerald-500/25';
-      headerBadgeStyles = 'badge-emerald';
-    } else if (isRelated) {
-      cardContainerStyles = 'bg-[var(--surface-secondary)]/80 border-indigo-500/25';
-      headerBadgeStyles = 'badge-neutral text-indigo-300';
-    } else if (isExceptions) {
-      cardContainerStyles = 'bg-amber-950/20 border-amber-500/35';
-      headerBadgeStyles = 'badge-amber font-bold';
-    } else if (isLimitations) {
-      cardContainerStyles = 'bg-slate-900/60 border-slate-700/60';
-      headerBadgeStyles = 'badge-neutral text-slate-400';
-    }
-
-    return (
-      <section
-        key={idx}
-        id={sec.id}
-        className={`rounded-2xl p-5 sm:p-6 border transition-all ${cardContainerStyles}`}
-        aria-label={sec.title}
-      >
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <span className={`text-xs font-code uppercase tracking-wider px-2.5 py-1 rounded-md ${headerBadgeStyles}`}>
-            {sec.title}
-          </span>
-
-          {isLawSays && (
-            <span className="text-xs font-code text-[var(--gold-400)] hidden sm:inline-flex items-center gap-1">
-              <BookOpen className="h-3 w-3" />
-              <span>From the retrieved text</span>
-            </span>
-          )}
-          {isExceptions && (
-            <span className="text-xs font-code text-amber-400 hidden sm:inline-flex items-center gap-1">
-              <AlertTriangle className="h-3 w-3" />
-              <span>Statutory Proviso & Exception</span>
-            </span>
-          )}
-          {isExamples && (
-            <span className="text-xs font-code text-emerald-400 hidden sm:inline-flex items-center gap-1">
-              <Sparkles className="h-3 w-3" />
-              <span>Illustrative Case Application</span>
-            </span>
-          )}
-        </div>
-
-        <Markdown proofs={verification?.proofs} onOpenProof={onOpenProof} className={`text-sm sm:text-base leading-relaxed text-slate-200 font-sans ${
-          isLawSays ? 'statutory-blockquote' : ''
-        }`}>
-          {sec.content}
-        </Markdown>
-      </section>
-    );
-  };
+  const citedOk = verification?.supported_sections_count === verification?.total_cited_sections;
+  const jumpTo = parsedSections.slice(1).filter((sec) => sec.title); // the first part is already in view
 
   return (
-    <article className="@container legal-card p-5 sm:p-7 relative overflow-hidden animate-fade-in" aria-label="Grounded Statutory Synthesis">
-      
-      {/* Toast Notification Alert */}
-      {toastMessage && (
-        <div className="absolute top-3 right-5 z-20 px-3.5 py-1.5 rounded-xl bg-[var(--surface-elevated)] border border-[var(--gold-400)]/40 text-xs font-semibold text-[var(--gold-300)] shadow-xl animate-fade-in flex items-center gap-2">
-          <Check className="h-3.5 w-3.5 text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+    <article aria-label="Answer">
+      <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight">{question}</h1>
 
-      {/* ─── Top Header: Status, Query & Grouped Action Toolbar ─────── */}
-      <div className="flex flex-col @2xl:flex-row @2xl:items-start justify-between gap-4 border-b border-[var(--surface-border)] pb-4 mb-4">
-        
-        {/* Left: Title & Verification Status */}
-        <div className="space-y-2 min-w-0">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
-              <Scale className="h-5 w-5 text-[var(--gold-400)] shrink-0" />
-              <span>Grounded Legal Synthesis</span>
-            </h2>
-
-            {/* Verification Status Pill - Strictly Honest */}
-            {degraded ? (
-              <span role="alert" className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-red-500/15 text-red-300 border border-red-500/30">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>AI Unavailable: Raw Passages Only</span>
-              </span>
-            ) : isAbstention ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>The retrieved passages do not answer this question</span>
-              </span>
-            ) : isVerified ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                <Info className="h-3.5 w-3.5" />
-                <span>{verification.overall_label}</span>
-              </span>
-            ) : isPartiallyVerified ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>{verification.overall_label}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-code font-medium bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                <Info className="h-3.5 w-3.5" />
-                <span>Synthesis Completed</span>
-              </span>
-            )}
-          </div>
-
-          <p className="text-xs sm:text-sm text-slate-300 italic font-sans truncate max-w-2xl leading-normal">
-            "{question}"
-          </p>
-        </div>
-
-        {/* Right: Grouped Action Toolbar */}
-        <div className="flex items-center gap-1.5 self-start flex-wrap shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleBookmark}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
-              isBookmarked
-                ? 'bg-[var(--gold-500)]/20 border-[var(--gold-400)] text-[var(--gold-300)] font-semibold'
-                : 'bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border-[var(--surface-border)] text-slate-300 hover:text-white'
-            }`}
-            title="Save research session to history"
-          >
-            {isBookmarked ? <BookmarkCheck className="h-3.5 w-3.5 text-[var(--gold-400)]" /> : <Bookmark className="h-3.5 w-3.5" />}
-            <span>{isBookmarked ? 'Saved' : 'Save'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyText}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
-            title="Copy plain text response"
-          >
-            {copiedType === 'text' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copiedType === 'text' ? 'Copied' : 'Copy'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyMarkdown}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
-            title="Copy formatted markdown with citations"
-          >
-            <FileText className="h-3.5 w-3.5 text-[var(--gold-400)]" />
-            <span className="hidden sm:inline">Markdown</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
-            title="Print or export as PDF"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Print</span>
-          </button>
-        </div>
+      <div className="mt-4 flex flex-wrap gap-2 no-print">
+        <button type="button" onClick={handleToggleBookmark} aria-pressed={isBookmarked} className="btn">
+          {isBookmarked ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+          {isBookmarked ? 'Saved' : 'Save'}
+        </button>
+        <button type="button" onClick={handleCopyText} className="btn">
+          {copiedType === 'text' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          {copiedType === 'text' ? 'Copied' : 'Copy'}
+        </button>
+        <button type="button" onClick={handleCopyMarkdown} className="btn">
+          {copiedType === 'markdown' ? <Check className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+          Copy with sources
+        </button>
+        <button type="button" onClick={handlePrint} className="btn">
+          <Printer className="h-4 w-4" /> Print
+        </button>
       </div>
 
-      {/* ─── Compact Grounding Verification Audit Summary ───────────── */}
-      {verification && !isAbstention && (
-        <div className="mb-5 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowVerificationDetails(!showVerificationDetails)}
-            className="w-full px-4 py-2.5 flex items-center justify-between text-left cursor-pointer hover:bg-white/[0.02] transition-colors"
-          >
-            <div className="flex items-center gap-2.5 text-xs font-code">
-              <Info className="h-4 w-4 text-sky-400 shrink-0" />
-              <span className="text-[var(--gold-300)] font-semibold">
-                {verification.supported_sections_count} of {verification.total_cited_sections} cited sections appear in the retrieved passages
-                {quotes.length > 0 && (
-                  <span className={`block ${matchedQuotes < quotes.length ? 'text-amber-300' : ''}`}>
-                    {matchedQuotes} of {quotes.length} quotes match exactly
-                  </span>
-                )}
-                {claimsToCheck.map((c) => (
-                  <span key={c.statute_code + c.section_num} className="block text-amber-300">
-                    {c.section} {c.statute_short}: {c.status_label}
-                  </span>
-                ))}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs font-code text-[var(--gold-400)]">
-              <span>{showVerificationDetails ? 'Hide checks' : 'Show checks'}</span>
-              {showVerificationDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </div>
-          </button>
+      {degraded && (
+        <p role="alert" className="mt-6 flex gap-2 rounded-lg bg-bad-wash p-4 font-medium text-bad">
+          <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" /> AI unavailable. These are the passages found, not an answer.
+        </p>
+      )}
+      {isAbstention && !degraded && (
+        <p className="mt-6 flex gap-2 rounded-lg warn p-4 font-medium">
+          <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" /> The retrieved passages do not answer this question
+        </p>
+      )}
 
+      {verification && !isAbstention && (
+        <div className="mt-6 rounded-xl bg-wash p-4 sm:px-5">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+            <ul className="space-y-1">
+              <CheckLine ok={citedOk}>
+                {verification.supported_sections_count} of {verification.total_cited_sections} cited sections appear in the retrieved passages
+              </CheckLine>
+              {quotes.length > 0 && (
+                <CheckLine ok={matchedQuotes === quotes.length}>{matchedQuotes} of {quotes.length} quotes match exactly</CheckLine>
+              )}
+              {claimsToCheck.map((c) => (
+                <CheckLine key={c.statute_code + c.section_num}>{c.section} {c.statute_short}: {c.status_label}</CheckLine>
+              ))}
+            </ul>
+            <button
+              type="button"
+              aria-expanded={showVerificationDetails}
+              onClick={() => setShowVerificationDetails(!showVerificationDetails)}
+              className="link py-1 no-print"
+            >
+              {showVerificationDetails ? 'Hide checks' : 'Show checks'}
+            </button>
+          </div>
           {showVerificationDetails && (
-            <div className="p-4 border-t border-[var(--surface-border)] bg-[var(--navy-950)] text-xs space-y-2.5 animate-fade-in">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="mt-4 border-t border-line pt-4">
+              <p className="font-medium">{verification.overall_label}</p>
+              <ul className="mt-3 space-y-3 text-[0.9375rem]">
                 {verification.checks.map((ck) => (
-                  <div key={ck.id} className="p-3 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] flex items-start gap-2.5">
-                    {ck.passed ? (
-                      <span className="h-4 w-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
-                        ✓
-                      </span>
-                    ) : (
-                      <span className="h-4 w-4 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
-                        !
-                      </span>
-                    )}
-                    <div>
-                      <p className="font-semibold text-slate-200">{ck.name}</p>
-                      <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{ck.detail}</p>
-                    </div>
-                  </div>
+                  <CheckLine key={ck.id} ok={ck.passed}>
+                    <span className="block font-medium">{ck.name}</span>
+                    <span className="block text-muted">{ck.detail}</span>
+                  </CheckLine>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
         </div>
       )}
 
-      {/* ─── Compact Table of Contents (TOC) Bar ────────────────────── */}
       {parsedSections.length >= 3 && !isAbstention && (
-        <nav 
-          className="mb-5 py-2 px-3 rounded-xl bg-[var(--surface-secondary)] border border-[var(--surface-border)] overflow-x-auto select-none"
-          aria-label="Answer Table of Contents"
-        >
-          <div className="flex items-center gap-1.5 min-w-max text-xs">
-            <span className="text-xs font-code font-bold uppercase tracking-wider text-[var(--gold-400)] mr-1 flex items-center gap-1.5">
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Jump to:</span>
-            </span>
-            {parsedSections.map((sec, idx) => {
-              if (!sec.title) return null;
-              const shortTitle = sec.title
-                .replace(/\([^)]*\)/g, '')
-                .replace(/&/g, '+')
-                .trim();
-              const isActive = activeSectionId === sec.id;
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => scrollToSection(sec.id)}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'bg-[var(--gold-500)] text-[var(--navy-950)] font-bold shadow-xs'
-                      : 'text-slate-300 hover:text-white bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)]'
-                  }`}
-                >
-                  {shortTitle}
-                </button>
-              );
-            })}
-          </div>
+        <nav aria-label="Jump to a part of the answer" className="mt-4 flex sm:flex-wrap gap-x-5 max-sm:overflow-x-auto whitespace-nowrap text-sm">
+          {jumpTo.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => document.getElementById(sec.id)?.scrollIntoView({ block: 'start' })}
+              className="link py-1"
+            >
+              {sectionHeading(sec.title)}
+            </button>
+          ))}
         </nav>
       )}
 
-      {/* ─── Grounded Answer Content with Refined Legal Sections ────── */}
-      <div className="space-y-4 mb-6">
+      <div className="mt-8">
         {(isAbstention ? parsedSections.slice(0, 1) : parsedSections).map(renderSection)}
         {isAbstention && parsedSections.length > 1 && (
-          <details>
-            <summary className="cursor-pointer text-xs text-slate-300 py-2">Full response</summary>
-            <div className="space-y-4 mt-2">{parsedSections.slice(1).map(renderSection)}</div>
+          <details className="mt-4">
+            <summary className="py-2 font-medium">Full response</summary>
+            <div className="mt-2">{parsedSections.slice(1).map(renderSection)}</div>
           </details>
         )}
       </div>
 
-      {/* ─── Verified Citations Strip (Progressive Disclosure) ──────── */}
       {!isAbstention && verification?.citations?.length > 0 && (
-        <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[var(--navy-950)] border border-[var(--surface-border)]">
-          <div className="flex items-center justify-between mb-3 pb-2 border-b border-[var(--surface-border)]">
-            <span className="text-xs font-code font-bold uppercase text-[var(--gold-400)] tracking-wider flex items-center gap-1.5">
-              <BookOpen className="h-4 w-4" />
-              <span>Statutory Citations ({verification.citations.length})</span>
-            </span>
-            <span className="text-xs text-[var(--text-muted)] font-code hidden sm:inline">
-              Click a citation to open the Act
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <section className="mt-10">
+          <h2 className="text-xl font-semibold">Cited sections</h2>
+          <ul className="mt-3 divide-y divide-line border-y border-line">
             {verification.citations.map((c, i) => {
               const proof = proofs.find(
                 (p) => p.kind === 'section' && p.statute_code === c.statute_code && p.section_num === c.section_num
               );
-              const dirUrl = c.section_num 
-                ? `/statutes/${c.statute_code}/section-${c.section_num}`
-                : `/statutes/${c.statute_code}`;
-
+              const isFound = c.status === 'VERIFIED_STATUTORY_TEXT';
               return (
-                <div
-                  key={i}
-                  className="p-3 rounded-xl bg-[var(--surface-secondary)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/40 text-left transition-all flex flex-col justify-between"
-                >
+                <li key={i} data-act={actKey(c.statute_code)} className="py-4">
                   <button
                     type="button"
                     disabled={!proof}
                     onClick={() => onOpenProof(proof)}
-                    className="text-left enabled:cursor-pointer"
+                    className="group w-full text-left"
                   >
-                    <div className="flex items-center justify-between text-xs font-code text-[var(--gold-400)] font-bold mb-1.5">
-                      <span>{c.section} • {c.statute_short}</span>
-                      <ExternalLink className="h-3.5 w-3.5 opacity-60" />
-                    </div>
-                    <p className="text-xs text-slate-300 line-clamp-2 italic leading-relaxed font-sans">
-                      "{c.evidence_snippet}"
-                    </p>
+                    <span className="act-tag group-enabled:group-hover:underline underline-offset-2">{c.section}, {c.statute_short}</span>
+                    <span className="mt-2 line-clamp-2 text-[0.9375rem]">“{c.evidence_snippet}”</span>
                   </button>
-
-                  <div className="mt-2.5 pt-2 border-t border-[var(--surface-border)]/60 flex items-center justify-between text-xs font-code text-[var(--text-muted)]">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+                    <span className={isFound ? '' : 'font-medium text-warn'}>
+                      {isFound && proof ? proof.label : c.status_label}
+                    </span>
                     <span>{c.gazette_page}</span>
-                    <div className="flex items-center gap-3">
-                      <span className={`font-semibold ${
-                        c.status !== 'VERIFIED_STATUTORY_TEXT' ? 'text-amber-400'
-                          : proof?.status === 'mentioned' ? 'text-slate-300' : 'text-emerald-400'
-                      }`}>
-                        {c.status === 'VERIFIED_STATUTORY_TEXT' && proof ? proof.label : c.status_label}
-                      </span>
-                      <Link
-                        to={dirUrl}
-                        className="text-sky-400 hover:text-sky-300 flex items-center gap-0.5 hover:underline font-medium"
-                        title="Open section in Statutes Directory"
-                      >
-                        <span>Directory</span>
-                        <ArrowRight className="h-2.5 w-2.5" />
-                      </Link>
-                    </div>
+                    <Link
+                      to={`/statutes/${c.statute_code}${c.section_num ? `/section-${c.section_num}` : ''}`}
+                      className="link py-1 no-print"
+                    >
+                      Open in directory
+                    </Link>
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
 
-      {/* ─── Contextual Follow-up Legal Inquiries ───────────────────── */}
       {!isAbstention && follow_ups?.length > 0 && (
-        <div className="mb-6 p-4 rounded-2xl bg-[var(--surface-secondary)]/50 border border-[var(--surface-border)]">
-          <div className="flex items-center gap-1.5 mb-2.5 text-xs font-code font-bold text-[var(--gold-400)] uppercase tracking-wider">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Suggested Research Questions</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {follow_ups.map((q, idx) => (
-              <button
-                key={idx}
-                onClick={() => onSelectQuery && onSelectQuery(q)}
-                className="px-3 py-1.5 rounded-xl bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/40 text-xs text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-2 text-left group"
-              >
-                <span>{q}</span>
-                <ArrowRight className="h-3 w-3 text-[var(--gold-400)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-              </button>
+        <section className="mt-10 no-print">
+          <h2 className="text-xl font-semibold">Ask next</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {follow_ups.map((q) => (
+              <li key={q}>
+                <button type="button" onClick={() => onSelectQuery(q)} className="w-full rounded-lg px-2 py-3 text-left hover:bg-wash">
+                  {q}
+                </button>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
 
-      {/* ─── Feedback & Latency Footer ───────────────────────────────── */}
-      <div className="pt-3.5 border-t border-[var(--surface-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        
-        {/* Left: Feedback controls */}
-        <div className="flex items-center gap-3">
-          <span className="text-[var(--text-muted)] text-xs">Was this legal synthesis grounded?</span>
-          <div className="flex items-center gap-1.5">
+      <div className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm text-muted">
+        <p>
+          {processing_time_seconds != null && <>Answered in {processing_time_seconds}s. </>}
+          Law in force from 1 July 2024.
+        </p>
+        <div className="flex items-center gap-1 no-print">
+          <span className="mr-1">Was this answer well supported?</span>
+          {[['up', 'Yes', ThumbsUp], ['down', 'No', ThumbsDown]].map(([value, label, Icon]) => (
             <button
+              key={value}
+              type="button"
+              aria-label={label}
+              aria-pressed={userRating === value}
               onClick={() => {
-                setUserRating('up');
-                showToast('Thanks for the feedback');
+                setUserRating(value);
+                showToast('Thanks. Ratings are not stored.');
               }}
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                userRating === 'up'
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-[var(--navy-900)] text-slate-400 border-[var(--surface-border)] hover:text-white'
-              }`}
-              title="Accurate and grounded"
-              aria-label="Thumbs up"
+              className="btn btn-icon"
             >
-              <ThumbsUp className="h-3.5 w-3.5" />
+              <Icon className="h-4 w-4" />
             </button>
-            <button
-              onClick={() => {
-                setUserRating('down');
-                showToast('Thanks for the feedback');
-              }}
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                userRating === 'down'
-                  ? 'bg-red-500/20 text-red-300 border-red-500/40'
-                  : 'bg-[var(--navy-900)] text-slate-400 border-[var(--surface-border)] hover:text-white'
-              }`}
-              title="Citation or legal discrepancy"
-              aria-label="Thumbs down"
-            >
-              <ThumbsDown className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Latency & In-Force Note */}
-        <div className="flex items-center gap-3 text-xs font-code text-[var(--text-muted)]">
-          {processing_time_seconds != null && (
-            <span className="flex items-center gap-1 text-[var(--gold-400)] font-semibold">
-              <Clock className="h-3.5 w-3.5" />
-              {processing_time_seconds}s
-            </span>
-          )}
-          <span>•</span>
-          <span>Law in force from 1 July 2024</span>
+          ))}
         </div>
       </div>
 
+      <div role="status" className="no-print">
+        {toastMessage && (
+          <p className="fixed z-20 bottom-28 left-1/2 -translate-x-1/2 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-white">
+            {toastMessage}
+          </p>
+        )}
+      </div>
     </article>
   );
 }

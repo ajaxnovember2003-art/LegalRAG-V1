@@ -1,183 +1,76 @@
-import { useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Check, FileText, Scale, ShieldCheck, BookOpen, Layers, Sparkles, Zap, Eye } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const SUGGESTIONS = [
-  {
-    label: 'Section 103 BNS (Murder punishment)',
-    act: 'BNS 2023',
-    q: 'What is the punishment for murder under Section 103 of BNS 2023?'
-  },
-  {
-    label: 'Section 173 BNSS (Zero FIR procedure)',
-    act: 'BNSS 2023',
-    q: 'What is the procedure for zero FIR under BNSS 2023?'
-  },
-  {
-    label: 'Section 63 BSA (Electronic evidence)',
-    act: 'BSA 2023',
-    q: 'How is electronic evidence made admissible under Section 63 of BSA 2023?'
-  },
-  {
-    label: 'Section 480 BNSS (Bail conditions)',
-    act: 'BNSS 2023',
-    q: 'What are the conditions for grant of bail under Section 480 BNSS?'
-  }
+  { act: 'bns', section: 'BNS 103', q: 'What is the punishment for murder under Section 103 of BNS 2023?' },
+  { act: 'bnss', section: 'BNSS 173', q: 'What is the procedure for zero FIR under BNSS 2023?' },
+  { act: 'bsa', section: 'BSA 63', q: 'How is electronic evidence made admissible under Section 63 of BSA 2023?' },
+  { act: 'bnss', section: 'BNSS 480', q: 'What are the conditions for grant of bail under Section 480 BNSS?' },
+];
+
+const ACTS = [
+  { act: 'bns', short: 'BNS', name: 'Bharatiya Nyaya Sanhita', about: 'Offences and punishments. Replaced the IPC.' },
+  { act: 'bnss', short: 'BNSS', name: 'Bharatiya Nagarik Suraksha Sanhita', about: 'Police and court procedure. Replaced the CrPC.' },
+  { act: 'bsa', short: 'BSA', name: 'Bharatiya Sakshya Adhiniyam', about: 'Evidence. Replaced the Evidence Act.' },
 ];
 
 export default function EmptyState({ children, onSelectExample }) {
-  const [showExample, setShowExample] = useState(false);
-
   return (
-    <div className="w-full flex flex-col items-center justify-center text-center animate-fade-in pt-4 pb-8 sm:pt-8 sm:pb-12 max-w-4xl mx-auto relative">
-      
-      {/* Ambient background orbs */}
-      <div className="hero-orb hero-orb-gold w-[400px] h-[400px] -top-40 -right-20 z-0" />
-      <div className="hero-orb hero-orb-blue w-[300px] h-[300px] top-20 -left-40 z-0" style={{ animationDelay: '-2s' }} />
-
-      {/* Premium Logo Mark */}
-      <div className="relative z-10 mb-5">
-        <div className="relative">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[var(--gold-500)]/25 to-[var(--gold-600)]/10 border border-[var(--gold-500)]/35 flex items-center justify-center shadow-lg mx-auto animate-float">
-            <Scale className="h-8 w-8 sm:h-10 sm:w-10 text-[var(--gold-400)]" strokeWidth={1.5} />
-          </div>
-          {/* Pulse ring behind */}
-          <div className="absolute inset-0 rounded-2xl animate-pulse-ring mx-auto" style={{ width: '80px', height: '80px', left: '50%', transform: 'translateX(-50%)' }} />
-        </div>
-      </div>
-
-      {/* Legal Status Pill */}
-      <div className="relative z-10 inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass border border-[var(--gold-500)]/25 text-[var(--gold-400)] text-xs font-medium mb-5 shadow-xs">
-        <div className="status-dot status-dot-success" />
-        <span className="font-code text-xs tracking-wide">Bharatiya Nyaya Sanhita • BNSS • BSA — Live Corpus</span>
-      </div>
-
-      {/* Hero Headline with Gradient Text */}
-      <h1 className="relative z-10 text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white mb-4 leading-[1.1]">
-        Indian Statutory
-        <br />
-        <span className="gradient-text">Intelligence</span>
-      </h1>
-      
-      <p className="relative z-10 text-sm sm:text-base text-[var(--text-secondary)] max-w-xl mx-auto leading-relaxed mb-8 font-normal">
-        Ask a question about India's new criminal laws. Every answer links to the passages it came from, so you can check it yourself.
+    <div className="max-w-3xl mx-auto px-4 sm:px-8 pt-8 sm:pt-16 pb-12">
+      <h1 className="text-[1.75rem] sm:text-4xl font-bold tracking-tight">Ask about India’s new criminal laws</h1>
+      <p className="mt-3 mb-6 max-w-[60ch] text-muted sm:text-lg">
+        Every citation opens the Act beside the answer, so you can check the words yourself.
       </p>
 
-      {/* Primary Search Input */}
-      <div className="relative z-10 w-full max-w-3xl mx-auto mb-6 text-left search-glow">
-        {children}
-      </div>
+      {children}
 
-      {/* Curated Legal Inquiries Suggestions */}
-      <div className="relative z-10 w-full max-w-3xl mx-auto mb-8">
-        <div className="text-xs font-code uppercase tracking-wider text-[var(--text-muted)] mb-3 font-semibold flex items-center justify-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 text-[var(--gold-400)]" />
-          <span>Suggested Inquiries</span>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 stagger-children">
-          {SUGGESTIONS.map((s, i) => (
+      <ul className="mt-4 divide-y divide-line">
+        {SUGGESTIONS.map(({ act, section, q }) => (
+          <li key={q} data-act={act}>
             <button
-              key={i}
               type="button"
-              onClick={() => onSelectExample && onSelectExample(s.q)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl glass hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/50 text-xs font-medium text-slate-200 hover:text-white transition-all cursor-pointer shadow-xs group"
+              onClick={() => onSelectExample(q)}
+              className="w-full flex items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-(--act-wash)"
             >
-              <span className="text-xs font-code font-bold text-[var(--gold-400)] bg-[var(--navy-950)] px-1.5 py-0.5 rounded border border-[var(--surface-border)]">
-                {s.act}
-              </span>
-              <span>{s.label}</span>
-              <ArrowRight className="h-3 w-3 text-[var(--gold-400)] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              <span className="act-tag w-20 text-center shrink-0">{section}</span>
+              {q}
             </button>
-          ))}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
 
-      {/* 3 Value Pillars - with glassmorphism */}
-      <div className="relative z-10 w-full max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 text-left stagger-children">
-        <div className="p-4 rounded-xl glass hover:bg-[var(--surface-elevated)]/50 transition-all group">
-          <div className="flex items-center gap-2.5 text-xs font-bold text-white mb-2">
-            <div className="w-8 h-8 rounded-lg bg-[var(--gold-500)]/15 border border-[var(--gold-500)]/25 flex items-center justify-center group-hover:border-[var(--gold-400)]/50 transition-colors">
-              <BookOpen className="h-4 w-4 text-[var(--gold-400)]" />
-            </div>
-            <span>Linked to the Law</span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] leading-relaxed pl-[42px]">
-            Answers are written from the text of the BNS, BNSS and BSA, in force from 1 July 2024.
-          </p>
-        </div>
-
-        <div className="p-4 rounded-xl glass hover:bg-[var(--surface-elevated)]/50 transition-all group">
-          <div className="flex items-center gap-2.5 text-xs font-bold text-white mb-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center group-hover:border-emerald-400/50 transition-colors">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            </div>
-            <span>Citation Check</span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] leading-relaxed pl-[42px]">
-            Checks that each cited section appears in the retrieved passages. It does not prove every statement.
-          </p>
-        </div>
-
-        <div className="p-4 rounded-xl glass hover:bg-[var(--surface-elevated)]/50 transition-all group">
-          <div className="flex items-center gap-2.5 text-xs font-bold text-white mb-2">
-            <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/25 flex items-center justify-center group-hover:border-sky-400/50 transition-colors">
-              <Layers className="h-4 w-4 text-sky-400" />
-            </div>
-            <span>Colonial Concordance</span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] leading-relaxed pl-[42px]">
-            Maps common sections between old penal codes (IPC, CrPC, IEA) and new 2023 Sanhitas.
-          </p>
-        </div>
-      </div>
-
-      {/* Optional Sample Answer Preview */}
-      <div className="relative z-10 w-full max-w-2xl mx-auto text-left">
-        <div className="flex justify-center mb-3">
-          <button
-            type="button"
-            onClick={() => setShowExample(!showExample)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl glass hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-xs text-slate-300 hover:text-white transition-all cursor-pointer group"
+      <nav aria-label="Browse an Act" className="mt-10 grid sm:grid-cols-3 rounded-xl overflow-hidden">
+        {ACTS.map(({ act, short, name, about }) => (
+          <Link
+            key={act}
+            to={`/statutes/${act}-2023`}
+            data-act={act}
+            className="on-colour bg-(--act) text-white p-5 hover:brightness-110 focus-visible:-outline-offset-4"
           >
-            <Eye className="h-3.5 w-3.5 text-[var(--gold-400)]" />
-            <span>{showExample ? 'Hide preview example' : 'View preview legal synthesis'}</span>
-            {showExample ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
+            <span className="block text-2xl font-bold">{short}</span>
+            <span className="block mt-1 font-medium leading-snug">{name}</span>
+            <span className="block mt-2 text-sm">{about}</span>
+          </Link>
+        ))}
+      </nav>
+      <p className="mt-3 text-sm text-muted">
+        In force from 1 July 2024. LegalRAG checks that cited sections appear in the passages it found and that quotes
+        match them. It does not prove every statement.
+      </p>
+
+      <details className="mt-8">
+        <summary className="py-2 font-medium">See an example answer</summary>
+        <div data-act="bns" className="mt-2 rounded-xl bg-(--act-wash) p-5 space-y-3">
+          <p className="font-semibold">What is the punishment for murder?</p>
+          <p>
+            <strong className="font-semibold">Section 103(1), Bharatiya Nyaya Sanhita, 2023:</strong> Whoever commits murder shall be punished with death or imprisonment for life, and shall also be liable to fine.
+          </p>
+          <p>
+            <strong className="font-semibold">Section 103(2), Bharatiya Nyaya Sanhita, 2023:</strong> When a group of five or more persons acting in concert commits murder on the ground of race, caste or community, sex, place of birth, language, personal belief or any other similar ground each member of such group shall be punished with death or with imprisonment for life, and shall also be liable to fine.
+          </p>
+          <p className="text-sm text-muted">Source: Section 103 BNS (PDF pages 125–126)</p>
+          <button type="button" onClick={() => onSelectExample(SUGGESTIONS[0].q)} className="btn">Ask this question live</button>
         </div>
-
-        {/* Collapsible Sample Answer */}
-        {showExample && (
-          <div className="p-5 sm:p-6 rounded-2xl glass-elevated text-xs sm:text-sm text-slate-200 space-y-3.5 animate-fade-in-scale">
-            <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-2.5 text-xs font-code text-[var(--gold-400)]">
-              <span className="font-semibold">Query: Punishment for murder under Section 103 BNS</span>
-              <button
-                type="button"
-                onClick={() => onSelectExample && onSelectExample("What is the punishment for murder under Section 103 of BNS 2023?")}
-                className="text-[var(--gold-400)] hover:underline flex items-center gap-1 cursor-pointer font-sans text-xs font-bold group"
-              >
-                <Zap className="h-3 w-3" />
-                <span>Run live query</span>
-                <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-              </button>
-            </div>
-
-            <div className="statutory-blockquote text-xs sm:text-sm space-y-2">
-              <p>
-                <strong className="text-white">Section 103(1), Bharatiya Nyaya Sanhita, 2023:</strong> Whoever commits murder shall be punished with <span className="text-emerald-300 font-bold">death or imprisonment for life</span>, and shall also be liable to fine.
-              </p>
-              <p>
-                <strong className="text-white">Section 103(2), Bharatiya Nyaya Sanhita, 2023:</strong> When a group of five or more persons acting in concert commits murder on the ground of race, caste or community, sex, place of birth, language, personal belief or any other similar ground each member of such group shall be punished with death or with imprisonment for life, and shall also be liable to fine.
-              </p>
-            </div>
-
-            <div className="pt-2 border-t border-[var(--surface-border)] flex items-center justify-between text-xs font-code text-[var(--text-muted)]">
-              <span>Source: Section 103 BNS (PDF pages 125–126)</span>
-              <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                <Check className="h-3 w-3" /> Example answer
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
+      </details>
     </div>
   );
 }

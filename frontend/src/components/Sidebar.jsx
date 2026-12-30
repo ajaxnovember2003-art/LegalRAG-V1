@@ -1,71 +1,49 @@
-import { useState, useEffect } from 'react';
-import { 
-  Clock, 
-  Trash2, 
-  BookOpen, 
-  ArrowRight, 
-  Bookmark, 
-  BookmarkX,
-  ChevronLeft, 
-  ChevronRight,
-  X,
-  Sparkles,
-  Search,
-  Check
+import { useEffect, useState } from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import {
+  BookOpen, ExternalLink, Info, Menu, MessageSquareText, PanelLeftClose, PanelLeftOpen, Search, Trash2, Waypoints, X,
 } from 'lucide-react';
 import Modal from './Modal';
-import { Link } from 'react-router-dom';
-import { formatTimeAgo, truncateText } from '../utils/formatters';
+import { formatTimeAgo } from '../utils/formatters';
 
-const POPULAR_LOOKUPS = [
-  {
-    topic: 'Punishment for murder',
-    section: 'Sec 103 BNS',
-    query: 'What is the punishment for murder under Section 103 of BNS 2023?'
-  },
-  {
-    topic: 'Zero FIR procedure',
-    section: 'Sec 173 BNSS',
-    query: 'What is the procedure for zero FIR under BNSS 2023?'
-  },
-  {
-    topic: 'Electronic records proof',
-    section: 'Sec 63 BSA',
-    query: 'How is electronic evidence made admissible under Section 63 of BSA 2023?'
-  },
-  {
-    topic: 'Bail in non-bailable offence',
-    section: 'Sec 480 BNSS',
-    query: 'What are the conditions for grant of bail under Section 480 BNSS?'
-  }
+const PAGES = [
+  { to: '/', label: 'Ask', icon: MessageSquareText, end: true },
+  { to: '/statutes', label: 'The three Acts', icon: BookOpen },
+  { to: '/how-it-works', label: 'How it works', icon: Waypoints },
 ];
 
-export default function Sidebar({ 
-  recentSearches = [], 
-  onSelectQuery, 
-  onClearHistory, 
+const SAVED_KEY = 'legalrag_bookmarks';
+
+function loadSaved() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+export default function Sidebar({
+  recentSearches = [],
+  onSelectQuery,
+  onClearHistory,
   onDeleteQuery,
+  onOpenDisclaimer,
   activeQuery = '',
-  mobileOpen = false,
-  onCloseMobile,
-  compact = false
+  compact = false,
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [activeTab, setActiveTab] = useState('recent'); // 'recent' | 'saved'
-  const [bookmarks, setBookmarks] = useState([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [tab, setTab] = useState('recent'); // 'recent' | 'saved'
+  const [saved, setSaved] = useState(loadSaved);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [sidebarFilter, setSidebarFilter] = useState('');
+  const [filter, setFilter] = useState('');
 
   useEffect(() => setCollapsed(compact), [compact]);
 
-  // Load saved bookmarks from localStorage
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('legalrag_bookmarks') || '[]');
-      setBookmarks(saved);
-    } catch {
-      setBookmarks([]);
-    }
+    const refresh = () => setSaved(loadSaved());
+    window.addEventListener('legalrag-saved', refresh);
+    return () => window.removeEventListener('legalrag-saved', refresh);
   }, []);
 
   const handleClear = () => {
@@ -78,360 +56,189 @@ export default function Sidebar({
     }
   };
 
-  const handleRemoveBookmark = (e, question) => {
-    e.stopPropagation();
-    try {
-      const updated = bookmarks.filter((b) => b.question !== question);
-      localStorage.setItem('legalrag_bookmarks', JSON.stringify(updated));
-      setBookmarks(updated);
-    } catch (err) {
-      console.error(err);
-    }
+  const removeSaved = (question) => {
+    const next = saved.filter((item) => item.question !== question);
+    localStorage.setItem(SAVED_KEY, JSON.stringify(next));
+    setSaved(next);
   };
 
-  const handleDeleteHistory = (e, question) => {
-    e.stopPropagation();
-    if (onDeleteQuery) {
-      onDeleteQuery(question);
-    }
-  };
+  const closeDrawer = () => setDrawerOpen(false);
+  const all = tab === 'recent' ? recentSearches : saved;
+  const items = all.filter((item) => item.question.toLowerCase().includes(filter.trim().toLowerCase()));
+  const current = activeQuery.trim().toLowerCase();
 
-  // Filter items if user types in search
-  const filteredRecent = recentSearches.filter((item) => 
-    !sidebarFilter.trim() || item.question.toLowerCase().includes(sidebarFilter.toLowerCase())
-  );
-
-  const filteredBookmarks = bookmarks.filter((item) => 
-    !sidebarFilter.trim() || item.question.toLowerCase().includes(sidebarFilter.toLowerCase())
-  );
-
-  // ─── Collapsed Rail on Desktop ──────────────────────────────
-  if (collapsed) {
-    return (
-      <aside 
-        className="hidden lg:flex w-14 flex-col items-center py-4 border-r border-[var(--surface-border)] bg-[var(--surface-primary)] justify-between select-none shrink-0 transition-all duration-300"
-        aria-label="Collapsed sidebar"
-      >
-        <div className="flex flex-col items-center gap-3 w-full px-2">
-          <button
-            onClick={() => setCollapsed(false)}
-            className="p-2 rounded-lg text-slate-400 hover:text-[var(--gold-400)] hover:bg-white/[0.04] transition-colors cursor-pointer"
-            title="Expand sidebar (Search history)"
-            aria-label="Expand sidebar"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-
-          <button
-            onClick={() => { setCollapsed(false); setActiveTab('recent'); }}
-            className={`p-2 rounded-lg transition-colors cursor-pointer w-full flex justify-center ${
-              activeTab === 'recent' 
-                ? 'text-[var(--gold-400)] bg-[var(--gold-500)]/15 border border-[var(--gold-500)]/20' 
-                : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
-            }`}
-            title="Recent Searches"
-          >
-            <Clock className="h-4 w-4" />
-          </button>
-
-          <button
-            onClick={() => { setCollapsed(false); setActiveTab('saved'); }}
-            className={`p-2 rounded-lg transition-colors cursor-pointer w-full flex justify-center ${
-              activeTab === 'saved' 
-                ? 'text-[var(--gold-400)] bg-[var(--gold-500)]/15 border border-[var(--gold-500)]/20' 
-                : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
-            }`}
-            title={`Saved Research (${bookmarks.length})`}
-          >
-            <Bookmark className="h-4 w-4" />
-          </button>
-        </div>
-
-        <Link
-          to="/statutes"
-          className="p-2 rounded-lg text-slate-400 hover:text-[var(--gold-400)] hover:bg-white/[0.04] transition-colors"
-          title="Browse Statutes Directory"
+  const pageLinks = (iconsOnly) => (
+    <nav aria-label="Main" className="space-y-1">
+      {PAGES.map(({ to, label, icon: Icon, end }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end}
+          onClick={closeDrawer}
+          title={iconsOnly ? label : undefined}
+          aria-label={iconsOnly ? label : undefined}
+          className={({ isActive }) =>
+            `flex items-center gap-2.5 h-11 rounded-lg font-medium ${iconsOnly ? 'justify-center' : 'px-3'} ${
+              isActive ? 'bg-gold text-ink' : 'text-white hover:bg-rail-up'
+            }`
+          }
         >
-          <BookOpen className="h-4 w-4" />
-        </Link>
-      </aside>
-    );
-  }
+          <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+          {!iconsOnly && label}
+        </NavLink>
+      ))}
+    </nav>
+  );
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full select-none bg-[var(--surface-primary)]">
-      {/* Top Header & Tab Controls */}
-      <div className="p-3 border-b border-[var(--surface-border)] space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          {/* Segmented Tab Controls */}
-          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs flex-1">
-            <button
-              onClick={() => setActiveTab('recent')}
-              className={`flex-1 py-1.5 px-2 rounded-md font-medium text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                activeTab === 'recent'
-                  ? 'bg-[var(--gold-500)]/20 text-[var(--gold-300)] font-semibold shadow-xs border border-[var(--gold-500)]/30'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Clock className="h-3 w-3" />
-              <span>Recent</span>
-            </button>
+  const content = (
+    <div className="on-colour h-full flex flex-col bg-rail text-rail-ink">
+      <div className="flex items-center justify-between pl-5 pr-3 pt-4 pb-3">
+        <Link to="/" onClick={closeDrawer} className="text-xl font-bold tracking-tight text-white">LegalRAG</Link>
+        <button
+          type="button"
+          onClick={() => (drawerOpen ? closeDrawer() : setCollapsed(true))}
+          aria-label={drawerOpen ? 'Close menu' : 'Collapse sidebar'}
+          className="h-10 w-10 grid place-items-center rounded-lg hover:bg-rail-up hover:text-white"
+        >
+          {drawerOpen ? <X className="h-5 w-5" /> : <PanelLeftClose className="h-4.5 w-4.5" />}
+        </button>
+      </div>
 
-            <button
-              onClick={() => setActiveTab('saved')}
-              className={`flex-1 py-1.5 px-2 rounded-md font-medium text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                activeTab === 'saved'
-                  ? 'bg-[var(--gold-500)]/20 text-[var(--gold-300)] font-semibold shadow-xs border border-[var(--gold-500)]/30'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Bookmark className="h-3 w-3" />
-              <span>Saved ({bookmarks.length})</span>
-            </button>
-          </div>
+      <div className="px-3">{pageLinks(false)}</div>
 
-          {/* Collapse button on desktop, Close on mobile */}
+      <div className="mt-6 px-3 flex gap-1" role="group" aria-label="Your questions">
+        {[['recent', 'Recent'], ['saved', `Saved (${saved.length})`]].map(([key, label]) => (
           <button
-            onClick={() => {
-              if (onCloseMobile) onCloseMobile();
-              setCollapsed(true);
-            }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.04] border border-transparent hover:border-[var(--surface-border)] transition-colors cursor-pointer shrink-0"
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
+            key={key}
+            type="button"
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+            className={`h-9 px-3 rounded-lg text-sm font-medium ${tab === key ? 'bg-rail-up text-white' : 'hover:text-white'}`}
           >
-            <ChevronLeft className="h-4 w-4 hidden lg:block" />
-            <X className="h-4 w-4 lg:hidden" />
+            {label}
           </button>
-        </div>
+        ))}
+        {tab === 'recent' && recentSearches.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className={`ml-auto h-9 px-2 rounded-lg text-sm hover:text-white ${confirmClear ? 'bg-white text-bad hover:text-bad font-medium' : ''}`}
+          >
+            {confirmClear ? 'Clear all?' : 'Clear'}
+          </button>
+        )}
+      </div>
 
-        {/* Quick Filter Input */}
-        {(recentSearches.length > 5 || bookmarks.length > 5) && (
-          <div className="relative">
-            <Search className="h-3 w-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={sidebarFilter}
-              onChange={(e) => setSidebarFilter(e.target.value)}
-              placeholder="Filter history..."
-              className="w-full pl-7 pr-6 py-1 rounded-md bg-[var(--navy-900)] border border-[var(--surface-border)] text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-[var(--gold-400)]/60"
-            />
-            {sidebarFilter && (
+      {all.length > 5 && (
+        <label className="relative mx-3 mt-2 block">
+          <span className="sr-only">Filter questions</span>
+          <Search className="absolute left-3 top-2.5 h-4 w-4" aria-hidden="true" />
+          <input
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter questions"
+            className="w-full h-9 pl-9 pr-2 rounded-lg bg-rail-up text-sm text-white placeholder:text-rail-ink"
+          />
+        </label>
+      )}
+
+      <ul className="mt-2 flex-1 min-h-0 overflow-y-auto px-3 pb-3 space-y-0.5">
+        {items.map((item) => {
+          const isCurrent = current === item.question.trim().toLowerCase();
+          return (
+            <li key={item.question} className={`group relative rounded-lg ${isCurrent ? 'bg-rail-up' : 'hover:bg-rail-up/60'}`}>
               <button
-                onClick={() => setSidebarFilter('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                type="button"
+                aria-current={isCurrent || undefined}
+                title={item.question}
+                onClick={() => {
+                  onSelectQuery(item.question);
+                  closeDrawer();
+                }}
+                className="w-full rounded-lg py-2 pl-3 pr-10 text-left text-sm leading-snug"
               >
-                <X className="h-3 w-3" />
+                <span className="line-clamp-2 text-white">{item.question}</span>
+                <span className="block mt-0.5 text-[0.8125rem]">{formatTimeAgo(item.timestamp)}</span>
               </button>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={() => (tab === 'recent' ? onDeleteQuery(item.question) : removeSaved(item.question))}
+                aria-label={`Remove "${item.question}"`}
+                className="absolute right-1 top-1 h-9 w-9 grid place-items-center rounded-lg hover:text-white lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </li>
+          );
+        })}
+        {items.length === 0 && (
+          <li className="px-3 py-2 text-sm">
+            {filter.trim()
+              ? 'No questions match.'
+              : tab === 'recent' ? 'Questions you ask appear here.' : 'Use Save on an answer to keep its question here.'}
+          </li>
         )}
-      </div>
+      </ul>
 
-      {/* Main Content Area */}
-      <div className="flex-1 p-3 overflow-y-auto space-y-4">
-        
-        {/* TAB 1: RECENT SEARCHES */}
-        {activeTab === 'recent' && (
-          <div>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-xs font-code uppercase tracking-wider text-[var(--text-muted)] font-semibold flex items-center gap-1">
-                <span>Recent Queries ({recentSearches.length})</span>
-              </span>
-
-              {recentSearches.length > 0 && (
-                <button
-                  onClick={handleClear}
-                  className={`text-xs px-2 py-0.5 rounded transition-all cursor-pointer font-code ${
-                    confirmClear 
-                      ? 'bg-red-500/20 text-red-300 border border-red-500/50 animate-pulse font-semibold' 
-                      : 'text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10'
-                  }`}
-                  title={confirmClear ? "Click again to confirm clear" : "Clear all history"}
-                >
-                  {confirmClear ? 'Confirm clear?' : 'Clear all'}
-                </button>
-              )}
-            </div>
-
-            {filteredRecent.length > 0 ? (
-              <ul className="space-y-1" role="list">
-                {filteredRecent.map((item, i) => {
-                  const isActive = activeQuery && activeQuery.trim().toLowerCase() === item.question.trim().toLowerCase();
-
-                  return (
-                    <li key={`${item.question}-${i}`} className="group relative">
-                      <button
-                        onClick={() => {
-                          onSelectQuery(item.question);
-                          if (onCloseMobile) onCloseMobile();
-                        }}
-                        className={`w-full rounded-lg px-2.5 py-2 pr-7 text-left transition-all border cursor-pointer text-xs ${
-                          isActive
-                            ? 'bg-[var(--surface-elevated)] border-[var(--gold-400)]/60 text-white shadow-xs'
-                            : 'bg-transparent hover:bg-[var(--surface-elevated)] border-transparent hover:border-[var(--surface-border)] text-slate-300 hover:text-white'
-                        }`}
-                        title={item.question}
-                      >
-                        <p className="font-medium line-clamp-2 leading-relaxed">
-                          {truncateText(item.question, 72)}
-                        </p>
-                        <div className="mt-1 flex items-center justify-between font-code text-xs text-[var(--text-muted)]">
-                          <span>{formatTimeAgo(item.timestamp)}</span>
-                          {isActive && (
-                            <span className="text-[var(--gold-400)] font-semibold">Active</span>
-                          )}
-                        </div>
-                      </button>
-
-                      {onDeleteQuery && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteHistory(e, item.question)}
-                          title="Delete from history"
-                          className="absolute right-1.5 top-2 p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                          aria-label="Remove search"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="space-y-3 px-1 py-2">
-                <p className="text-xs text-[var(--text-muted)] italic">
-                  {sidebarFilter ? 'No matching searches.' : 'No recent searches.'}
-                </p>
-
-                {!sidebarFilter && (
-                  <div className="space-y-1.5 pt-1">
-                    <span className="text-xs font-code uppercase tracking-wider text-[var(--gold-400)] font-bold block mb-1">
-                      Quick Legal Lookups
-                    </span>
-                    {POPULAR_LOOKUPS.map((item, i) => (
-                      <button
-                        key={i}
-                        onClick={() => {
-                          onSelectQuery(item.query);
-                          if (onCloseMobile) onCloseMobile();
-                        }}
-                        className="group w-full rounded-lg p-2 text-left transition-all bg-[var(--surface-secondary)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--gold-400)]/40 cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between text-xs font-code text-[var(--gold-400)] font-bold">
-                          <span>{item.section}</span>
-                          <ArrowRight className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        </div>
-                        <p className="text-xs text-slate-200 truncate mt-0.5">
-                          {item.topic}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: SAVED RESEARCH SESSIONS */}
-        {activeTab === 'saved' && (
-          <div>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-xs font-code uppercase tracking-wider text-[var(--gold-400)] font-semibold flex items-center gap-1">
-                <Bookmark className="h-3 w-3" />
-                <span>Saved Research</span>
-              </span>
-              <span className="text-xs font-code text-[var(--text-muted)]">
-                {bookmarks.length} saved
-              </span>
-            </div>
-
-            {filteredBookmarks.length > 0 ? (
-              <ul className="space-y-1" role="list">
-                {filteredBookmarks.map((b, i) => (
-                  <li key={`${b.question}-${i}`} className="group relative">
-                    <button
-                      onClick={() => {
-                        onSelectQuery(b.question);
-                        if (onCloseMobile) onCloseMobile();
-                      }}
-                      className="w-full rounded-lg px-2.5 py-2 pr-7 text-left transition-all bg-[var(--navy-900)]/70 hover:bg-[var(--surface-elevated)] border border-[var(--gold-500)]/20 hover:border-[var(--gold-400)]/40 cursor-pointer text-xs"
-                      title={b.question}
-                    >
-                      <p className="font-medium text-slate-200 line-clamp-2 leading-relaxed group-hover:text-white">
-                        {truncateText(b.question, 72)}
-                      </p>
-                      <p className="mt-1 font-code text-xs text-[var(--gold-400)]">
-                        {formatTimeAgo(b.timestamp)}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleRemoveBookmark(e, b.question)}
-                      title="Remove bookmark"
-                      className="absolute right-1.5 top-2 p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                      aria-label="Remove bookmark"
-                    >
-                      <BookmarkX className="h-3 w-3" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="p-4 rounded-xl bg-[var(--navy-900)] border border-[var(--surface-border)] text-center text-xs text-[var(--text-muted)] space-y-1.5">
-                <Bookmark className="h-5 w-5 mx-auto text-slate-400" />
-                <p className="font-medium text-slate-300">No saved research sessions.</p>
-                <p className="text-xs text-slate-400">
-                  Click the "Save" icon on any grounded answer in the Workspace to bookmark it here for later reference.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Directory Quick-Link Footer */}
-      <div className="p-3 border-t border-[var(--surface-border)] bg-[var(--navy-950)]">
-        <Link
-          to="/statutes"
-          onClick={() => { if (onCloseMobile) onCloseMobile(); }}
-          className="flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-slate-300 hover:text-white bg-[var(--navy-900)] hover:bg-[var(--surface-elevated)] border border-[var(--surface-border)] transition-colors"
+      <div className="border-t border-rail-up px-3 py-2 flex gap-1 text-sm">
+        <button
+          type="button"
+          onClick={() => {
+            closeDrawer();
+            onOpenDisclaimer();
+          }}
+          className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg hover:bg-rail-up hover:text-white"
         >
-          <span className="flex items-center gap-2">
-            <BookOpen className="h-3.5 w-3.5 text-[var(--gold-400)]" />
-            <span className="font-medium">Statutes Directory</span>
-          </span>
-          <ArrowRight className="h-3 w-3 text-slate-400" />
-        </Link>
+          <Info className="h-4 w-4" aria-hidden="true" /> Legal notice
+        </button>
+        <a
+          href="https://github.com/ajaxnovember2003-art"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg hover:bg-rail-up hover:text-white"
+        >
+          <ExternalLink className="h-4 w-4" aria-hidden="true" /> GitHub
+        </a>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Sidebar (lg+) */}
-      <aside 
-        className="hidden lg:flex w-64 flex-col border-r border-[var(--surface-border)] bg-[var(--surface-primary)] select-none shrink-0 transition-all duration-300"
-        aria-label="Sidebar navigation and history"
-      >
-        {sidebarContent}
-      </aside>
+      <header className="on-colour lg:hidden shrink-0 flex items-center justify-between h-14 pl-4 pr-2 bg-rail">
+        <Link to="/" className="text-lg font-bold tracking-tight text-white">LegalRAG</Link>
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open menu and past questions"
+          className="h-11 w-11 grid place-items-center rounded-lg text-white hover:bg-rail-up"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+      </header>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <Modal onClose={onCloseMobile} className="flex" aria-label="Research history">
-          {/* Backdrop */}
-          <div 
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity animate-fade-in"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          {/* Drawer content */}
-          <div className="relative w-72 max-w-[85vw] bg-[var(--surface-primary)] border-r border-[var(--surface-border)] h-full shadow-2xl animate-slide-left z-10 flex flex-col">
-            {sidebarContent}
-          </div>
+      {collapsed ? (
+        <aside aria-label="Sidebar" className="on-colour hidden lg:block w-16 shrink-0 bg-rail px-2 pt-4">
+          <button
+            type="button"
+            onClick={() => setCollapsed(false)}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="mb-3 h-11 w-full grid place-items-center rounded-lg text-white hover:bg-rail-up"
+          >
+            <PanelLeftOpen className="h-4.5 w-4.5" />
+          </button>
+          {pageLinks(true)}
+        </aside>
+      ) : (
+        <aside aria-label="Sidebar" className="hidden lg:block w-65 shrink-0">{content}</aside>
+      )}
+
+      {drawerOpen && (
+        <Modal onClose={closeDrawer} className="flex" aria-label="Menu and past questions">
+          <div className="fixed inset-0 bg-ink/60" onClick={closeDrawer} aria-hidden="true" />
+          <div className="relative w-80 max-w-[85vw] h-full animate-drawer">{content}</div>
         </Modal>
       )}
     </>
