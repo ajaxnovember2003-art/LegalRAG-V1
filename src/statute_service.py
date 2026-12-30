@@ -10,7 +10,7 @@ import json
 import re
 from functools import reduce
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.query_understanding import REVERSE_CONCORDANCE_MAP
 from src.section_indexer import section_indexer
@@ -323,6 +323,7 @@ class StatuteService:
     def __init__(self):
         self.statutes = STATUTE_SPECS
         self.sections_by_statute: Dict[str, List[Dict[str, Any]]] = {}
+        self.passage_sections: Dict[Tuple[str, int], List[Tuple[str, bool]]] = {}
         self.historical_mappings = HISTORICAL_MAPPINGS
         self._load_all_sections()
 
@@ -453,6 +454,17 @@ class StatuteService:
 
             section["section_text"] = text
             section["may_include_next"] = number < total and number + 1 not in listed
+            for i in range(section["chunk_id"], last_chunk + 1):
+                continued = i > section["chunk_id"]
+                name = section["section_number"]
+                if continued and section["may_include_next"]:  # may really be the unlisted next section
+                    name += f"-{int(following['section_number']) - 1}"
+                if not continued or clean_passage(passages[i])[:60] in text:
+                    self.passage_sections.setdefault((section["source_file"], i), []).append((name, continued))
+
+    def sections_in(self, chunk: Dict[str, Any]) -> List[Tuple[str, bool]]:
+        """Sections whose own text is in a passage, as (number, continued from an earlier passage)."""
+        return self.passage_sections.get((chunk.get("source"), chunk.get("chunk_id")), [])
 
     def get_statutes_summary(self) -> List[Dict[str, Any]]:
         """Return high-level summary of all 3 statutes with cataloged section counts."""

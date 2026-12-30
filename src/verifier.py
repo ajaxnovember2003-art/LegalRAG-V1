@@ -85,10 +85,11 @@ OUTSIDE_ACTS = REPEALED_ACTS | {OTHER_LAW}  # laws the corpus does not contain
 
 _ACT = "|".join(ACT_PATTERNS.values())
 # Clause labels such as (1), (a) or (iv), but not an Act's name in brackets.
-_NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\((?:\d{1,3}|[A-Z]{1,2}|[IVX]+)\))*"
+_NUM = r"\d{1,3}[A-Z]?(?![0-9A-Z])(?:\s*\((?:\d{1,3}|[A-Z]{1,2}|[IVX]+)\)(?:\s*[-–]\s*(?=\())?)*"
 CITATION_RE = re.compile(
     rf"(?:\b(?P<before>{_ACT})(?:,?\s*(?:1860|1872|1973|2023))?[\s:(*]+)?"
-    rf"\b(?<!sub[-‑– ])(?:Sections\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
+    # "section 64, 65 and 66" is a list; "Section 103, 5 or more persons" is not.
+    rf"\b(?<!sub[-‑– ])(?:(?:Sections|Section(?=\s+{_NUM}\s*,\s*{_NUM}(?:\s*,|\s+(?:and|or)\s)\s*(?:and\s|or\s)?\s*{_NUM}))\s+(?P<many>{_NUM}(?:\s*(?:,\s*(?:and|or)\b|,|and\b|or\b|&|to\b|[-–/])\s*{_NUM})*)"
     rf"|(?:Section|Sec\.?)\s+(?P<one>{_NUM}))"
     rf"(?:[\s,*(]*(?:(?:of|under|in)\s+)?(?:the\s+)?(?:(?:repealed|old|erstwhile)\s+)?(?P<after>{_ACT})\b)?",
     re.IGNORECASE,
@@ -142,7 +143,7 @@ def _citation_spans(text: str) -> List[Tuple[int, int, Optional[str], str]]:
         else:
             found = [
                 (m.start("many") + n.start(), m.start("many") + n.end(), act, n[1].upper())
-                for n in re.finditer(r"(\d+[A-Z]?)(?:\s*\([^)]*\))*", m.group("many"), re.IGNORECASE)
+                for n in re.finditer(r"(\d+[A-Z]?)(?:\s*[-–]?\s*\([^)]*\))*", m.group("many"), re.IGNORECASE)
             ]
         spans = found + spans
     return spans
@@ -191,7 +192,8 @@ def find_section_in_chunks(
     all_chunks = chunks
     chunks = [c for c in chunks if act in (None, _chunk_act(c))]
     for chunk in chunks:
-        if section_num in chunk.get("operative_sections", []):
+        own = [number for number, _ in statute_service.sections_in(chunk)]
+        if section_num in chunk.get("operative_sections", []) + own:
             return chunk
     header = re.compile(rf"(?<![\d.])(?<!section ){re.escape(section_num)}\.\s*[(A-Z]")
     for chunk in chunks:
@@ -357,10 +359,9 @@ def _link_proofs(
         passages[code] = [clean_passage(run) for run in runs]
 
     def own_text_retrieved(code: str, number: str) -> bool:
-        section = statute_service.get_section_detail(code, number)
-        chunks = retrieved.get(code, {})
-        return bool(section and section["chunk_id"] in chunks) or any(
-            number in c.get("operative_sections", []) for c in chunks.values()
+        return any(
+            number in c.get("operative_sections", []) + [n for n, _ in statute_service.sections_in(c)]
+            for c in retrieved.get(code, {}).values()
         )
 
     quotes = _quote_spans(answer)
@@ -398,6 +399,8 @@ def _link_proofs(
         if beside:
             return beside + heading
         earlier = next((near for near in map(cited_in, reversed(blocks[:b])) if near), [])
+        # "Section 173 of BNSS:" covers the whole list under it.
+        earlier += next((cited_in(x) for x in reversed(blocks[:b]) if x[2].rstrip(" \t\n*").endswith(":")), [])
         after = blocks[b + 1:b + 2]
         is_source_line = after and len(re.findall(r"\w+", after[0][2])) <= 12 and not _is_heading(after[0][2])
         return earlier + (cited_in(after[0]) if is_source_line else [])
@@ -416,8 +419,8 @@ def _link_proofs(
 
         near = cited_near(start)
         held = [
-            (code, s["section_number"]) for code in codes
-            for s in statute_service.sections_by_statute.get(code, []) if s["chunk_id"] in retrieved[code]
+            (code, number) for code in codes
+            for chunk in retrieved[code].values() for number, _ in statute_service.sections_in(chunk)
         ]
         status, label = (
             ("found", "exact quote found") if kind == "exact"
@@ -460,8 +463,10 @@ def _link_proofs(
 NUMBER_WORDS = {
     "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
     "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
-    "twelve": "12", "fourteen": "14", "fifteen": "15", "twenty": "20",
-    "thirty": "30", "sixty": "60", "ninety": "90", "hundred": "100",
+    "eleven": "11", "twelve": "12", "thirteen": "13", "fourteen": "14", "fifteen": "15",
+    "sixteen": "16", "seventeen": "17", "eighteen": "18", "nineteen": "19", "twenty": "20",
+    "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70",
+    "eighty": "80", "ninety": "90", "hundred": "100",
     "thousand": "1000",
 }
 TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]

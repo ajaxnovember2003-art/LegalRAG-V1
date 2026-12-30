@@ -10,6 +10,8 @@ except ImportError:
 from google import genai
 from google.genai import types
 
+from src.statute_service import statute_service
+
 # The browser gives up after 120 s, so stop early enough to return the fallback.
 CALL_TIMEOUT_SECONDS = 40
 TOTAL_BUDGET_SECONDS = 50
@@ -68,6 +70,10 @@ class AnswerGenerator:
 
             source_name = result.get("source", "Unknown Source")
 
+            opening_text = "".join(
+                f"[Section {number} continues here]\n"
+                for number, continued in statute_service.sections_in(result) if continued
+            )
             replaced = result.get("replaces")
             replaces_text = f"Replaces: {replaced}\n" if replaced else ""
 
@@ -77,7 +83,7 @@ Source Document: {source_name}
 PDF Location: {page_text}
 Chunk Identifier: {result.get('chunk_id', 'N/A')}
 {replaces_text}Content:
-{result.get('text', '')}
+{opening_text}{result.get('text', '')}
 """
             )
 
@@ -95,6 +101,7 @@ CORE COMPLIANCE RULES:
 6. You are an automated informational tool, not a legal advisor.
 7. Users may use popular names the statutory text never uses. "Zero FIR" means information about a cognizable offence given at any police station "irrespective of the area where the offence is committed". If the evidence contains the provision itself, explain it; a missing popular name alone is not insufficient evidence.
 8. A "Replaces:" line comes from this system's concordance table and says which repealed section the provision corresponds to. You may rely on it.
+9. "[Section 303 continues here]" is added by this system, not part of the Act: the text after it belongs to Section 303 until the next numbered section begins. A range such as "42-43" means the exact number is not known. A Chunk Identifier is an internal ID, never a section number.
 
 REQUIRED OUTPUT STRUCTURE (Use these markdown headers):
 

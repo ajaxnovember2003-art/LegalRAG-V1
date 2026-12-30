@@ -399,6 +399,65 @@ class ProofLinks(unittest.TestCase):
             "Explain Section 173 of BNSS", "Section 173 of BNSS requires it within 20 hours.", [passage])
         self.assertIn("Check claim", result["citations"][0]["status_label"])
 
+    def test_the_ai_is_told_which_section_a_continued_passage_belongs_to(self):
+        generator = AnswerGenerator.__new__(AnswerGenerator)
+        passages = [section_indexer.get_chunk("BNS2023.pdf", i) for i in (248, 131)]
+        prompt = generator.build_prompt("What is the punishment for theft under BNS?", passages)
+        self.assertIn("Content:\n[Section 303 continues here]\nIf A takes the property dishonestly", prompt)
+        self.assertIn("Content:\n[Section 101 continues here]\n", prompt)
+        prompt = generator.build_prompt("Theft?", [section_indexer.get_chunk("BNS2023.pdf", 244)])
+        self.assertNotIn("[Section 303 continues here]\n", prompt)
+
+    def test_a_passage_that_may_belong_to_an_unlisted_section_says_so(self):
+        # The directory lists BNSS 42 and 44 but not 43, whose text this passage opens with.
+        generator = AnswerGenerator.__new__(AnswerGenerator)
+        passage = [section_indexer.get_chunk(FIR[0]["source"], 37)]
+        self.assertIn("[Section 42-43 continues here]\n", generator.build_prompt("Arrest?", passage))
+        result = verify_answer("Arrest under BNSS?", "Section 42 of BNSS allows it.", passage)
+        self.assertNotEqual(result["proofs"][0]["status"], "found")
+
+    def test_a_continued_passage_supports_its_section_and_not_its_id(self):
+        passage = [section_indexer.get_chunk("BNS2023.pdf", 248)]
+        quote = '"Whoever commits theft shall be punished with imprisonment of either description"'
+        result = verify_answer("Punishment for theft under BNS?", f"Section 303(2) of BNS says {quote}.", passage)
+        self.assertEqual([p["status"] for p in result["proofs"]], ["found", "found"])
+        self.assertEqual(result["overall_label"], "Cited sections found; claims not verified")
+        result = verify_answer("Punishment for theft under BNS?", f"Section 248 of BNS says {quote}.", passage)
+        self.assertEqual([p["status"] for p in result["proofs"]], ["not_retrieved", "elsewhere"])
+
+    def test_every_number_word_up_to_nineteen_matches_digits(self):
+        result = verify_answer(QUESTION, "Section 103 of BNS: consent of a person over 18 years.", MURDER)
+        self.assertNotIn("Check claim", result["citations"][0]["status_label"])
+        result = verify_answer(QUESTION, "Section 103 of BNS: consent of a person over 17 years.", MURDER)
+        self.assertIn("Check claim", result["citations"][0]["status_label"])
+
+    def test_a_list_after_a_single_section_word_is_read_whole(self):
+        answer = (
+            "Section 173 of BNSS covers an offence under section 64, 65, 66 or 124 of the BNS. "
+            "The statement is recorded by a Magistrate under Section 183(6)(a)."
+        )
+        passages = MURDER + FIR + [section_indexer.get_chunk(FIR[0]["source"], 141)]
+        result = verify_answer("Explain Section 103 of BNS and Section 173 of BNSS", answer, passages)
+        self.assertEqual([c["section_num"] for c in result["citations"]], ["64", "65", "66", "124", "173", "183"])
+        self.assertNotIn("Not found in retrieved sources", [c["status_label"] for c in result["citations"]])
+        answer = "Under Section 103 of BNS, 5 or more persons, 2 witnesses."
+        self.assertEqual([c["section_num"] for c in verify_answer(QUESTION, answer, MURDER)["citations"]], ["103"])
+
+    def test_subsection_ranges_are_part_of_the_citation(self):
+        answer = "Sections 103(1)-(2) and 173(1)–(2) have no exceptions."
+        result = verify_answer("Explain Section 103 of BNS and Section 173 of BNSS", answer, MURDER + FIR)
+        self.assertEqual([c["section_num"] for c in result["citations"]], ["103", "173"])
+        self.assertFalse([c for c in result["citations"] if "Check claim" in c["status_label"]])
+
+    def test_a_quote_in_a_list_belongs_to_the_line_that_introduces_it(self):
+        quote = "* **Sub-section (2):** \"A copy of the information as recorded under sub-section (1) shall be given forthwith\""
+        question = "Explain Section 103 of BNS and Section 173 of BNSS"
+        for intro, status in {"Section 173 of BNSS": "found", "Section 103 of BNS": "elsewhere"}.items():
+            answer = f"**2. FIR ({intro}):**\n* It covers women, as in Section 64 of the BNS.\n{quote}"
+            passages = MURDER + FIR + [section_indexer.get_chunk(FIR[0]["source"], 141)]
+            proofs = verify_answer(question, answer, passages)["proofs"]
+            self.assertEqual([p["status"] for p in proofs if p["kind"] == "quote"], [status], intro)
+
     def test_sec_without_a_dot_is_a_citation(self):
         answer = "Section 103 of BNS is silent on reporting (Sec 173 of BNSS)."
         proofs = verify_answer(QUESTION, answer, MURDER + FIR)["proofs"]
