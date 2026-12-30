@@ -8,8 +8,12 @@ and the enacted 2023 Sanhitas (BNS, BNSS, BSA).
 
 import json
 import re
+from functools import reduce
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.query_understanding import REVERSE_CONCORDANCE_MAP
+from src.section_indexer import section_indexer
 
 PROCESSED_DIR = Path("data/processed")
 
@@ -282,12 +286,44 @@ HISTORICAL_MAPPINGS = [
 ]
 
 
+# Page headers and ruled lines that the PDFs print in the middle of the text.
+PAGE_FURNITURE = re.compile(
+    r"(?:Sec\. 1\]\s*|\d+\s+)?THE GAZETTE OF INDIA EXTRAORDINARY\s*(?:\[Part II\s*—|\d+)?|_{5,}"
+)
+AFTER_LAST_SECTION = re.compile(r"THE\s*(?:FIRST\s*)?SCHEDULE|—{4,}")
+
+
+def clean_passage(text: str) -> str:
+    return re.sub(r"\s+", " ", PAGE_FURNITURE.sub(" ", text)).strip()
+
+
+def join_passages(first: str, second: str) -> str:
+    """Join consecutive passages, dropping the sentences they repeat."""
+    for size in range(min(len(first), len(second)), 3, -1):
+        if first.endswith(second[:size]):
+            return first + second[size:]
+    return f"{first} {second}"
+
+
+# BNS2023.pdf places Section 1 in the same chunk as the end of the IPC comparison table.
+SECTION_1_START = "1. (1) This Act may be called"
+
+
+def _bns_heading(text_before: str) -> str:
+    """BNS2023.pdf prints each section's heading just before its number."""
+    m = re.search(r"(?:^|[.;:)\]”—]\s+)((?:[^.]|(?<=etc)\.(?=[, ]))+)\.?$", text_before.strip())
+    heading = m.group(1).strip() if m else ""
+    heading = re.sub(r"^CHAPTER [IVXL]+ [^a-z]+(?=[A-Z][a-z]|of )", "", heading)
+    return re.sub(r"^[Oo]f [^A-Z]+(?=[A-Z])", "", heading)
+
+
 class StatuteService:
     """Service for statute exploration, section lookup, and concordance queries."""
 
     def __init__(self):
         self.statutes = STATUTE_SPECS
         self.sections_by_statute: Dict[str, List[Dict[str, Any]]] = {}
+        self.passage_sections: Dict[Tuple[str, int], List[Tuple[str, bool]]] = {}
         self.historical_mappings = HISTORICAL_MAPPINGS
         self._load_all_sections()
 
@@ -310,6 +346,11 @@ class StatuteService:
                 for chunk in chunks:
                     text = chunk.get("text", "")
                     chunk_id = chunk.get("chunk_id")
+                    indexed = section_indexer.get_chunk(spec["source_pdf"], chunk_id)
+                    if indexed and indexed["is_toc"]:
+                        if SECTION_1_START not in text:
+                            continue
+                        text = text[text.index(SECTION_1_START):]
                     page_start = chunk.get("page_start", chunk.get("page"))
                     page_end = chunk.get("page_end", chunk.get("page"))
                     page_display = (
@@ -321,7 +362,7 @@ class StatuteService:
                     # Extract section heading lines like "103. (1) Whoever commits murder..."
                     # or "Definitions. 2. (1)..."
                     matches = re.finditer(
-                        r"(?:^|\n|\.\s+)([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
+                        r"(?:^|\n|\.\s+|(?<=[A-Z]{3})\s+|(?<!section)(?<=[a-z])\s+(?=\d+\. (?:\(1\) )?Whoever))([0-9]{1,4}[A-Z]?)\.\s*(?:\(([0-9a-zA-Z]+)\))?\s*([^\n.]{3,120})",
                         text,
                     )
 
@@ -330,13 +371,15 @@ class StatuteService:
                         raw_title = m.group(3).strip()
 
                         # Validate reasonable section number
-                        if not sec_num.isdigit() or int(sec_num) > spec["total_enacted_sections"] + 20:
+                        if not sec_num.isdigit() or int(sec_num) > spec["total_enacted_sections"]:
                             continue
 
                         if sec_num in seen_sections:
                             continue
 
                         # Clean up title
+                        if code == "bns-2023":
+                            raw_title = _bns_heading(text[:m.start(1)])
                         title = re.sub(r'^(In this|Where any|Whenever|Unless|Whoever|Notwithstanding).*', '', raw_title, flags=re.IGNORECASE).strip()
                         if not title or len(title) < 4:
                             title = f"Section {sec_num} of {spec['short_name']}"
@@ -362,18 +405,66 @@ class StatuteService:
                             "gazette_page": page_display,
                             "chunk_id": chunk_id,
                             "source_file": spec["source_pdf"],
-                            "excerpt": text[:600] + ("…" if len(text) > 600 else ""),
+                            "excerpt": text[m.start(1):][:600] + ("…" if len(text) - m.start(1) > 600 else ""),
                             "full_chunk_text": text,
                             "historical_mapping": hist_match,
+                            # Everyday names such as "anticipatory bail" that the Act itself never uses.
+                            "search_names": " ".join([
+                                title,
+                                hist_match["new_title"] if hist_match else "",
+                                REVERSE_CONCORDANCE_MAP.get((code[:-5].upper(), sec_num), ("", "", ""))[2],
+                            ]).lower(),
                         })
 
                 # Sort sections numerically
                 self.sections_by_statute[code].sort(
                     key=lambda s: int(re.sub(r"\D", "", s["section_number"]) or 0)
                 )
+                self._add_section_text(code, chunks, spec["total_enacted_sections"])
 
             except Exception as e:
                 print(f"[StatuteService] Error parsing {chunk_file_path}: {e}")
+
+    def _add_section_text(self, code: str, chunks: List[Dict[str, Any]], total: int):
+        """Cut each section's full text out of the overlapping passages."""
+        passages = {c["chunk_id"]: c["text"] for c in chunks}
+        sections = self.sections_by_statute[code]
+        listed = {int(s["section_number"]) for s in sections}
+
+        for section, following in zip(sections, [*sections[1:], None]):
+            number = int(section["section_number"])
+            last_chunk = following["chunk_id"] if following else max(passages)
+            # Join before cutting: a cut passage no longer contains the whole overlap.
+            text = reduce(join_passages, (passages[i] for i in range(section["chunk_id"], last_chunk + 1)))
+            text = text[text.index(section["excerpt"].removesuffix("…")):]
+            if following:
+                text = text[:text.index(following["excerpt"].removesuffix("…")[:80], 1)]
+            elif end := AFTER_LAST_SECTION.search(text):
+                text = text[:end.start()]
+            text = clean_passage(text)
+
+            if following:
+                # "…section 63." can be a section's own last words.
+                text = re.sub(rf"(?<!section)\s{following['section_number']}\.$", "", text)
+                if code == "bns-2023":
+                    heading = _bns_heading(text)
+                    if heading and text.rstrip(".").endswith(heading):
+                        text = text[:text.rindex(heading)]
+                    text = re.sub(r"(?<=[.”\"’)])[^.”\"’)]*$", "", text).strip()
+
+            section["section_text"] = text
+            section["may_include_next"] = number < total and number + 1 not in listed
+            for i in range(section["chunk_id"], last_chunk + 1):
+                continued = i > section["chunk_id"]
+                name = section["section_number"]
+                if continued and section["may_include_next"]:  # may really be the unlisted next section
+                    name += f"-{int(following['section_number']) - 1}"
+                if not continued or clean_passage(passages[i])[:60] in text:
+                    self.passage_sections.setdefault((section["source_file"], i), []).append((name, continued))
+
+    def sections_in(self, chunk: Dict[str, Any]) -> List[Tuple[str, bool]]:
+        """Sections whose own text is in a passage, as (number, continued from an earlier passage)."""
+        return self.passage_sections.get((chunk.get("source"), chunk.get("chunk_id")), [])
 
     def get_statutes_summary(self) -> List[Dict[str, Any]]:
         """Return high-level summary of all 3 statutes with cataloged section counts."""
@@ -416,18 +507,31 @@ class StatuteService:
 
         if query:
             q_clean = query.strip().lower()
-            filtered = []
-            for s in all_sections:
-                sec_match = s["section_number"].lower() == q_clean or f"section {s['section_number'].lower()}" == q_clean
-                title_match = q_clean in s["title"].lower()
-                text_match = q_clean in s["full_chunk_text"].lower()
+            # An Act named in the query narrows the search to that Act.
+            act = re.search(r"\b(bnss|bns|bsa)\b(?:\s*,?\s*2023)?", q_clean)
+            if act:
+                all_sections = [s for s in all_sections if s["statute_code"] == f"{act[1]}-2023"]
+                q_clean = re.sub(r"\s+", " ", q_clean.replace(act[0], " ")).strip()
+                q_clean = re.sub(r"\s+of(?: the)?$", "", q_clean)
 
-                if sec_match:
-                    # Give exact section matches highest priority
-                    filtered.insert(0, s)
-                elif title_match or text_match:
-                    filtered.append(s)
-            all_sections = filtered
+            # "103", "Section 103", "2(28)" and "2(1)(d)" all name a section.
+            number = re.fullmatch(r"(?:(?:section|sec\.?|s\.)\s*)?(\d+)\s*(?:\(\w+\)\s*)*", q_clean)
+            exact = [s for s in all_sections if number and s["section_number"] == number[1]]
+            if exact:
+                all_sections = exact
+            else:
+                # Short words must match whole, so "fir" does not find "first".
+                words = [
+                    re.compile(rf"\b{re.escape(w)}" + (r"\b" if len(w) <= 3 else ""))
+                    for w in re.findall(r"\w+", q_clean)
+                ]
+                by_name, by_text = [], []
+                for s in all_sections:
+                    if all(w.search(s["search_names"]) for w in words):
+                        by_name.append(s)
+                    elif all(w.search(s["full_chunk_text"].lower()) for w in words):
+                        by_text.append(s)
+                all_sections = by_name + by_text
 
         total = len(all_sections)
         paginated = all_sections[offset : offset + limit]

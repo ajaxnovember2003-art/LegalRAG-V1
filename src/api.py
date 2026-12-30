@@ -9,7 +9,7 @@ the pipeline via HTTP endpoints.
 import os
 import time
 import traceback
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from dotenv import load_dotenv
@@ -75,6 +75,17 @@ class CitationItem(BaseModel):
     rerank_score: Optional[float] = None
 
 
+class ProofItem(BaseModel):
+    """What the answer's "#proof-N" link points at."""
+    kind: str  # "section" | "quote"
+    status: str
+    label: str
+    statute_code: Optional[str] = None
+    statute_short: Optional[str] = None
+    section_num: Optional[str] = None
+    ranges: List[Tuple[int, int]] = []  # quoted words, as positions in the section's text
+
+
 class VerificationCheck(BaseModel):
     id: str
     name: str
@@ -92,12 +103,15 @@ class VerificationDetails(BaseModel):
     citations: List[CitationItem]
     checks: List[VerificationCheck]
     statutes_referenced: List[str]
+    annotated_answer: str
+    proofs: List[ProofItem]
 
 
 class QueryResponse(BaseModel):
     answer: str
     sources: List[SourceItem]
     question: str
+    degraded: bool = False  # True when Gemini failed and only raw passages are returned
     processing_time_seconds: float
     pipeline_stages: List[str]
     verification: Optional[VerificationDetails] = None
@@ -240,7 +254,7 @@ def query_legal_rag(request: QueryRequest):
     start_time = time.time()
 
     try:
-        answer, context_results = pipeline_instance.answer(
+        answer, context_results, degraded = pipeline_instance.answer(
             question
         )
     except Exception as e:
@@ -272,6 +286,8 @@ def query_legal_rag(request: QueryRequest):
         citations=[CitationItem(**c) for c in verification_data["citations"]],
         checks=[VerificationCheck(**ck) for ck in verification_data["checks"]],
         statutes_referenced=verification_data["statutes_referenced"],
+        annotated_answer=verification_data["annotated_answer"],
+        proofs=[ProofItem(**p) for p in verification_data["proofs"]],
     )
 
     pipeline_stages = [
@@ -279,17 +295,21 @@ def query_legal_rag(request: QueryRequest):
         "RRF Fusion (Top 50 Candidates)",
         "Cross-Encoder Reranking (Top 5 Focused)",
         "Contiguous Context Expansion (Window ±1)",
-        "Gemini 3.8 Flash Grounded Synthesis",
-        "Citation & Statutory Grounding Verification",
+        *(
+            ["Gemini Unavailable: Raw Passages Only"]
+            if degraded
+            else ["Gemini Grounded Synthesis", "Citation & Statutory Grounding Verification"]
+        ),
     ]
 
     return QueryResponse(
         answer=answer,
         sources=sources,
         question=question,
+        degraded=degraded,
         processing_time_seconds=elapsed,
         pipeline_stages=pipeline_stages,
-        verification=verification_details,
+        verification=None if degraded else verification_details,
         follow_ups=verification_data.get("follow_ups", []),
     )
 

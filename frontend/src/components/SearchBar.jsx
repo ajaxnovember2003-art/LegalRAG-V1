@@ -64,7 +64,7 @@ export default function SearchBar({ onSubmit, loading, initialQuery = '', isComp
 
             {/* Keyboard shortcut hint when empty */}
             {!query && !loading && (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-code text-[var(--text-muted)] bg-[var(--navy-900)] border border-[var(--surface-border)] mr-2 shrink-0 select-none">
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-code text-[var(--text-muted)] bg-[var(--navy-900)] border border-[var(--surface-border)] mr-2 shrink-0 select-none">
                 <span>Enter</span>
                 <CornerDownLeft className="h-3 w-3" />
               </span>

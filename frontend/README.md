@@ -10,12 +10,12 @@ Built with **React 19**, **Vite 8**, **Tailwind CSS v4**, **React Router v7**, *
 
 - **Genuine Backend Connection**: Direct integration with the LegalRAG FastAPI backend (`/api/query`, `/api/health`).
 - **Verifiable Statutory Provenance**: Displays real retrieved passages from the **Bharatiya Nyaya Sanhita (BNS 2023)**, **Bharatiya Nagarik Suraksha Sanhita (BNSS 2023)**, and **Bharatiya Sakshya Adhiniyam (BSA 2023)** with exact chunk IDs, page numbers, and cross-encoder scores.
-- **Pipeline Architecture & Trace**: Interactive visual trace displaying the 5 deterministic pipeline stages:
+- **Pipeline Architecture & Trace**: Interactive visual trace displaying the 5 pipeline stages:
   1. *Hybrid Retrieval* (Dense Semantic + Lexical BM25)
   2. *RRF Fusion* (Reciprocal Rank Fusion, $k=60$)
   3. *Cross-Encoder Reranking* (`ms-marco-MiniLM-L-6-v2`)
   4. *Context Expansion* (Window $\pm 1$)
-  5. *Gemini LLM Generation* (`gemini-3.6-flash`)
+  5. *Gemini LLM Generation* (`gemini-3.5-flash-lite`)
 - **Document & Passage Inspector**: Modal dialog to inspect full statutory passages, search within excerpts, and copy citations.
 - **Technical Viva Dossier**: Dedicated `/research` page with technical justifications (Hybrid vs Dense, RRF vs Weighted Sum, Cross-Encoder vs Bi-Encoder).
 - **Statutory Knowledge Base**: Dedicated `/statutes` page summarizing BNS, BNSS, and BSA codifications and sample queries.

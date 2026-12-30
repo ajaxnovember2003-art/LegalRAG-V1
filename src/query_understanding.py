@@ -81,7 +81,7 @@ CONCORDANCE_MAP = {
     ("IEA", "27"): ("BSA", "23", "How much of information received from accused may be proved"),
     ("IEA", "65B"): ("BSA", "63", "Admissibility of electronic records"),
     ("IEA", "113B"): ("BSA", "118", "Presumption as to dowry death"),
-    ("IEA", "114A"): ("BSA", "119", "Presumption as to absence of consent in certain prosecutions for rape"),
+    ("IEA", "114A"): ("BSA", "120", "Presumption as to absence of consent in certain prosecutions for rape"),
 }
 
 # Reverse concordance (New -> Old)
@@ -111,6 +111,34 @@ LEGAL_CONCEPT_SYNONYMS = {
 }
 
 
+NEW_ACTS = (ACT_BNS, ACT_BNSS, ACT_BSA)
+_ACT_NAMES = {
+    ACT_BNSS: r"bnss|(?:bharatiya )?nagarik suraksha sanhita",
+    ACT_BNS: r"bns|(?:bharatiya )?nyaya sanhita",
+    ACT_BSA: r"bsa|(?:bharatiya )?sakshya adhiniyam",
+    ACT_IPC: r"ipc|indian penal code",
+    ACT_CRPC: r"cr\.?p\.?c|code of criminal procedure|criminal procedure code",
+    ACT_IEA: r"iea|(?:indian )?evidence act",
+}
+_ANY_ACT = "|".join(f"(?P<{act}>{names})" for act, names in _ACT_NAMES.items())
+_SECTION_OF_ACT = re.compile(
+    rf"\b(?:section|sec\.?|s\.)\s*(?P<number>\d+(?:[a-z]\b)?)(?:\s*\(\w+\))*\s*"
+    rf"(?:of\s+)?(?:the\s+)?(?:(?:repealed|old)\s+)?(?:{_ANY_ACT})\b"
+)
+_ACT_THEN_SECTION = re.compile(
+    rf"\b(?:{_ANY_ACT})\s+(?:section|sec\.?|s\.)?\s*(?P<number>\d+(?:[a-z]\b)?)(?!\w)"
+)
+
+# Police steps the BNSS governs, for questions such as "a murder is reported to the police".
+_PROCEDURE_SECTIONS = [
+    (r"\bfirs?\b|\b(?:report|complain)\w*\b.*\bpolice\b|\bpolice complaint", "173"),
+    (r"\barrest", "35"),
+    (r"\banticipatory bail\b", "482"),
+    (r"(?<!anticipatory )\bbail\b", "480"),
+    (r"\bcharge ?sheet", "193"),
+]
+
+
 @dataclass
 class QueryAnalysis:
     raw_query: str
@@ -125,6 +153,9 @@ class QueryAnalysis:
     concordance_info: Optional[Dict[str, str]] = None
     expanded_terms: List[str] = field(default_factory=list)
     secondary_acts: List[str] = field(default_factory=list)
+    other_sections: List[Tuple[str, str]] = field(default_factory=list)  # (act, section) also needed
+    search_acts: List[str] = field(default_factory=list)  # the 2023 Acts to search; empty means all
+    replaces: Dict[Tuple[str, str], str] = field(default_factory=dict)  # new section -> old one asked about
     confidence: float = 1.0
 
 
@@ -148,16 +179,21 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
 
     # 1. Detect Explicit (Section, Act) Pairs e.g. "Section 302 of IPC", "Section 103 of BNS"
     ENACTMENT_YEARS = {"2023", "1860", "1973", "1872", "2024"}
+    named_sections = []  # every (act, section) the user wrote
+    for pattern in (_SECTION_OF_ACT, _ACT_THEN_SECTION):
+        for m in pattern.finditer(query_lower):
+            if m["number"] not in ENACTMENT_YEARS:
+                named_sections.append((next(a for a in _ACT_NAMES if m[a]), m["number"].upper()))
     explicit_pairs = {}
-    pair_matches1 = re.findall(r'(?:section|sec\.?|s\.)\s*(\d+[A-Z]?)\s*(?:of\s+)?(bns|bnss|bsa|ipc|crpc|iea)\b', query_lower)
-    for s_num, a_name in pair_matches1:
-        if s_num not in ENACTMENT_YEARS:
-            explicit_pairs[a_name.upper()] = s_num.upper()
+    for act, number in named_sections:
+        explicit_pairs.setdefault(act, number)
 
-    pair_matches2 = re.findall(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(?:section|sec\.?|s\.)?\s*(\d+[A-Z]?)\b', query_lower)
-    for a_name, s_num in pair_matches2:
-        if s_num and s_num not in ENACTMENT_YEARS:
-            explicit_pairs[a_name.upper()] = s_num.upper()
+    replaces = {}
+    for old in named_sections:
+        if old in CONCORDANCE_MAP:
+            new_act, new_sec, desc = CONCORDANCE_MAP[old]
+            replaces[(new_act, new_sec)] = f"{old[0]} Section {old[1]} ({desc})"
+    old_numbers = {number for act, number in named_sections if act not in NEW_ACTS}
 
     # Detect Acts Mentioned
     if "BNS" in explicit_pairs:
@@ -223,18 +259,27 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
         intent = "CROSS_ACT"
         is_concordance_query = True
 
+    # "Which section of BNS replaced Section 302 of the IPC?" is about BNS 103, not BNS 302.
+    if target_act in NEW_ACTS and not target_section:
+        target_section = next((number for act, number in replaces if act == target_act), None)
+
     # 2. Extract Section Reference (if not already bound via explicit_pairs)
     if not target_section:
-        sec_match = re.search(r'\b(?:section|sec\.?|s\.)\s*(\d+[A-Z]?)(?:\s*\(([0-9a-z]+)\))?', query_lower)
-        if sec_match and sec_match.group(1) not in ENACTMENT_YEARS:
+        sec_match = re.search(r'\b(?:section|sec\.?|s\.)\s*(\d+(?:[a-z]\b)?)(?:\s*\(([0-9a-z]+)\))?', query_lower)
+        if sec_match and sec_match.group(1).upper() in old_numbers and target_act in NEW_ACTS:
+            pass  # an old number means nothing in the new Act
+        elif sec_match and sec_match.group(1) not in ENACTMENT_YEARS:
             target_section = sec_match.group(1).upper()
             if any(prefix in query_lower for prefix in ["explain section", "what is section", "section ", "under section", "provision of section", "detail"]):
                 if intent != "CROSS_ACT":
                     intent = "EXACT_SECTION"
                 is_exact_section = True
         else:
-            bare_match = re.search(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(\d+[A-Z]?)\b', query_lower)
-            if bare_match and bare_match.group(2) not in ENACTMENT_YEARS:
+            bare_match = re.search(r'\b(bns|bnss|bsa|ipc|crpc|iea)\s+(\d+(?:[a-z]\b)?)\b', query_lower)
+            if (
+                bare_match and bare_match.group(2) not in ENACTMENT_YEARS
+                and not (bare_match.group(2).upper() in old_numbers and target_act in NEW_ACTS)
+            ):
                 target_section = bare_match.group(2).upper()
                 is_exact_section = True
                 intent = "EXACT_SECTION"
@@ -285,9 +330,15 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
                 "description": desc,
             }
 
+    other_sections = [pair for pair in named_sections if pair[0] in NEW_ACTS] + list(replaces)
+    if not is_exact_section and (target_act in (None, ACT_BNSS) or {ACT_BNSS, ACT_CRPC} & set(acts_found)):
+        other_sections += [
+            (ACT_BNSS, number) for pattern, number in _PROCEDURE_SECTIONS if re.search(pattern, query_lower)
+        ]
+
     # 5. Concept & Synonym Expansion + Conceptual Act Targeting
     for concept, synonyms in LEGAL_CONCEPT_SYNONYMS.items():
-        if concept in query_lower:
+        if concept in query_lower and (concept != "fir" or re.search(r"\bfirs?\b", query_lower)):
             expanded_terms.extend(synonyms)
             if not target_act:
                 # Offences belong to BNS
@@ -304,6 +355,18 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
                         s_num = syn.replace("section ", "").split()[0].upper()
                         target_section = s_num
                         break
+
+    # The Act never says "zero FIR", so search alone misses the section that governs FIRs.
+    if (target_act, target_section) == (ACT_BNSS, "173") and re.search(r"\bfirs?\b", query_lower):
+        is_exact_section = True
+
+    other_sections = [
+        pair for pair in dict.fromkeys(other_sections)
+        if not (is_exact_section and pair == (target_act, target_section))
+    ]
+    search_acts = [
+        act for act in dict.fromkeys([target_act, *acts_found, *(act for act, _ in other_sections)]) if act in NEW_ACTS
+    ]
 
     # 6. Resolve Target File & Act Name
     target_source_file = SOURCE_MAP.get(target_act)
@@ -322,4 +385,7 @@ def analyze_legal_query(query: str) -> QueryAnalysis:
         concordance_info=concordance_info,
         expanded_terms=list(dict.fromkeys(expanded_terms)),
         secondary_acts=list(dict.fromkeys(secondary_acts)),
+        other_sections=other_sections,
+        search_acts=search_acts,
+        replaces=replaces,
     )

@@ -38,7 +38,7 @@ export default function ErrorState({ error, onRetry }) {
               <code className="block font-code text-xs text-slate-200 bg-[var(--navy-900)] p-2.5 rounded-lg border border-[var(--surface-border)] select-all mb-2">
                 GEMINI_API_KEY=your_gemini_api_key_here
               </code>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Then click <strong>Retry Query</strong> below to re-run your search.
               </p>
             </div>

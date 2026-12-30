@@ -70,13 +70,7 @@
   --radius-2xl: 24px;
 }
 
-/* ─── Global Reset & Body ───────────────────────────────────────────── */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
+/* ─── Body (Tailwind already resets margin, padding and box-sizing) ──── */
 html {
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
@@ -377,8 +371,9 @@ body {
   50% { border-color: rgba(197, 160, 89, 0.5); }
 }
 
+/* No `forwards`: a transform left on a page wrapper traps its position: fixed pop-ups. */
 .animate-fade-in {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-fade-in-scale {
@@ -412,6 +407,23 @@ body {
 .animate-border-glow {
   animation: borderGlow 2s ease-in-out infinite;
 }
+
+/* AI answers rendered from Markdown */
+.markdown > * + *,
+.markdown li + li,
+.markdown li > ul,
+.markdown li > ol { margin-top: 0.5rem; }
+.markdown p { white-space: pre-line; }
+.markdown p br { display: none; } /* pre-line already breaks on the newline that follows */
+.markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 1rem; font-weight: 700; color: #fff; }
+.markdown > :first-child { margin-top: 0; }
+.markdown strong { font-weight: 700; color: #fff; }
+.markdown ul { list-style: disc; padding-left: 1.25rem; }
+.markdown ol { list-style: decimal; padding-left: 1.5rem; }
+.markdown blockquote { padding-left: 1rem; border-left: 2px solid var(--gold-500); }
+.markdown hr { display: none; } /* each section already has its own card */
+.markdown table { display: block; overflow-x: auto; }
+.markdown :is(th, td) { padding: 0.375rem 0.75rem; border: 1px solid var(--surface-border); text-align: left; vertical-align: top; }
 
 /* Stagger children animations */
 .stagger-children > * {
@@ -591,5 +603,15 @@ body {
   
   header, aside, footer, nav {
     display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

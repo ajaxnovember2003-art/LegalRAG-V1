@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { 
   X, 
   Copy, 
@@ -8,21 +8,11 @@ import {
   Search
 } from 'lucide-react';
 import { formatSourceName, formatPageRange, formatScore } from '../utils/formatters';
+import Modal from './Modal';
 
 export default function DocumentViewer({ source, onClose }) {
   const [copied, setCopied] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-
-  // Handle ESC key to close
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   if (!source) return null;
 
@@ -58,10 +48,9 @@ export default function DocumentViewer({ source, onClose }) {
   };
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
-      role="dialog"
-      aria-modal="true"
+    <Modal
+      onClose={onClose}
+      className="flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
       aria-labelledby="document-viewer-title"
     >
       <div 
@@ -126,25 +115,25 @@ export default function DocumentViewer({ source, onClose }) {
         {/* Retrieval Metadata Bar */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-2.5 border-b border-[var(--surface-border)] bg-[var(--navy-950)] text-xs font-code">
           <div>
-            <span className="text-[10px] uppercase text-[var(--text-muted)] block">Cross-Encoder</span>
+            <span className="text-xs uppercase text-[var(--text-muted)] block">Cross-Encoder</span>
             <span className="text-[var(--gold-400)] font-semibold">
               {rerankScore ?? 'N/A (Window ±1)'}
             </span>
           </div>
           <div>
-            <span className="text-[10px] uppercase text-[var(--text-muted)] block">RRF Rank Score</span>
+            <span className="text-xs uppercase text-[var(--text-muted)] block">RRF Rank Score</span>
             <span className="text-slate-200 font-semibold">
               {rrfScore ?? 'N/A (Window ±1)'}
             </span>
           </div>
           <div>
-            <span className="text-[10px] uppercase text-[var(--text-muted)] block">Semantic Rank</span>
+            <span className="text-xs uppercase text-[var(--text-muted)] block">Semantic Rank</span>
             <span className="text-purple-300">
               {source.semantic_rank ? `#${source.semantic_rank}` : 'Expanded window'}
             </span>
           </div>
           <div>
-            <span className="text-[10px] uppercase text-[var(--text-muted)] block">BM25 Rank</span>
+            <span className="text-xs uppercase text-[var(--text-muted)] block">BM25 Rank</span>
             <span className="text-emerald-300">
               {source.bm25_rank ? `#${source.bm25_rank}` : 'Expanded window'}
             </span>
@@ -154,13 +143,13 @@ export default function DocumentViewer({ source, onClose }) {
         {/* Search within passage */}
         <div className="px-6 py-2.5 border-b border-[var(--surface-border)] bg-[var(--surface-secondary)]/70">
           <div className="relative">
-            <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search keyword in this statutory passage..."
-              className="w-full pl-8 pr-4 py-1.5 rounded-xl bg-[var(--surface-primary)] border border-[var(--surface-border)] text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--gold-400)]"
+              className="w-full pl-8 pr-4 py-1.5 rounded-xl bg-[var(--surface-primary)] border border-[var(--surface-border)] text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-[var(--gold-400)]"
             />
           </div>
         </div>
@@ -174,7 +163,7 @@ export default function DocumentViewer({ source, onClose }) {
 
         {/* Modal Footer */}
         <div className="px-6 py-3 border-t border-[var(--surface-border)] bg-[var(--surface-secondary)] flex items-center justify-between text-xs text-[var(--text-muted)]">
-          <span className="font-code text-[11px]">Codified Legal Corpus: BNS, BNSS, BSA (2023)</span>
+          <span className="font-code text-xs">Codified Legal Corpus: BNS, BNSS, BSA (2023)</span>
           <button
             type="button"
             onClick={onClose}
@@ -184,6 +173,6 @@ export default function DocumentViewer({ source, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
